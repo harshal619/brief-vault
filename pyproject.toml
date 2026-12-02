@@ -1,0 +1,26 @@
+[project]
+name = "lawit"
+version = "0.1.0"
+description = "Legal document & matter management for Indian solo/small-firm lawyers"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlmodel",
+    "alembic",
+    "psycopg[binary]",
+    "pydantic-settings",
+    "pyjwt",
+    "email-validator",
+    "bcrypt",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100

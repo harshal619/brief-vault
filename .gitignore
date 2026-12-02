@@ -1,0 +1,28 @@
+# Local Postgres cluster (created by initdb, see architecture-decisions.md)
+.pgdata/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment / secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
