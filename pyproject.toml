@@ -13,6 +13,12 @@ dependencies = [
     "pyjwt",
     "email-validator",
     "bcrypt",
+    "boto3",
+    "python-multipart",
+    # pdfplumber (MIT), NOT PyMuPDF — PyMuPDF is AGPL-3.0, which for a
+    # commercial SaaS means open-sourcing the product or buying a licence.
+    "pdfplumber",
+    "docx2txt",
 ]
 
 [project.optional-dependencies]

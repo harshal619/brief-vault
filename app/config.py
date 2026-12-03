@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,6 +29,19 @@ class Settings(BaseSettings):
 
     debug: bool = False
 
+    # Bounds the body before it reaches a parser.
+    max_request_bytes: int = 2 * 1024 * 1024
+    # Upload routes get their own, much larger ceiling — the cost model
+    # assumes ~20MB average files, so 2MB would reject nearly everything.
+    max_upload_bytes: int = 100 * 1024 * 1024
+
+    # Storage. With no bucket configured we fall back to the local backend,
+    # which is what dev and tests use.
+    s3_bucket: str = ""
+    aws_region: str = "ap-south-1"
+    local_storage_root: str = ".storage"
+    presigned_url_ttl_seconds: int = 300
+
     def validate_for_production(self) -> None:
         """Refuse to serve real traffic with development defaults.
 
@@ -41,9 +55,16 @@ class Settings(BaseSettings):
             problems.append("JWT_SECRET is still the development default")
         if len(self.jwt_secret.encode()) < 32:
             problems.append("JWT_SECRET must be at least 32 bytes for HS256")
-        if "lawit_app" not in self.database_url:
-            # Connecting as the owner would silently bypass every RLS policy.
-            problems.append("DATABASE_URL must connect as lawit_app, not the table owner")
+        # Parse the username rather than substring-matching the URL: a
+        # substring check passes for `postgresql://postgres@host/lawit_app_db`,
+        # which is exactly the mistake this guard exists to catch.
+        # Connecting as the owner bypasses every RLS policy, silently.
+        username = urlsplit(self.database_url).username
+        if username != "lawit_app":
+            problems.append(
+                f"DATABASE_URL must connect as lawit_app, not {username!r} "
+                "— the table owner bypasses RLS silently"
+            )
         if problems:
             raise RuntimeError("Unsafe configuration: " + "; ".join(problems))
 

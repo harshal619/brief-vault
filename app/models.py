@@ -27,6 +27,7 @@ from sqlalchemy import (
     Integer,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy import Enum as SAEnum
@@ -119,6 +120,25 @@ def _created() -> Any:
     )
 
 
+def _updated() -> Any:
+    """An updated_at that actually updates.
+
+    `onupdate` covers writes through the ORM. A BEFORE UPDATE trigger
+    (see the updated_at migration) covers the job worker and raw SQL,
+    which bypass SQLAlchemy entirely. Both are needed — without the
+    trigger, updated_at silently equals created_at forever.
+    """
+    return Field(
+        default=None,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("now()"),
+            onupdate=func.now(),
+        ),
+    )
+
+
 # --------------------------------------------------------------------------
 # Tenants & users
 # --------------------------------------------------------------------------
@@ -176,7 +196,7 @@ class Client(SQLModel, table=True):
     email: Optional[str] = Field(default=None, sa_column=Column(Text))
     address: Optional[str] = Field(default=None, sa_column=Column(Text))
     created_at: Optional[datetime] = _created()
-    updated_at: Optional[datetime] = _created()
+    updated_at: Optional[datetime] = _updated()
 
 
 class Matter(SQLModel, table=True):
@@ -234,7 +254,7 @@ class Matter(SQLModel, table=True):
         sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )
     created_at: Optional[datetime] = _created()
-    updated_at: Optional[datetime] = _created()
+    updated_at: Optional[datetime] = _updated()
 
 
 class MatterAdvocate(SQLModel, table=True):
@@ -361,7 +381,7 @@ class Document(SQLModel, table=True):
         default=None, sa_column=Column(DateTime(timezone=True))
     )
     created_at: Optional[datetime] = _created()
-    updated_at: Optional[datetime] = _created()
+    updated_at: Optional[datetime] = _updated()
 
 
 class DocumentVersion(SQLModel, table=True):
@@ -520,4 +540,25 @@ class Job(SQLModel, table=True):
     last_error: Optional[str] = Field(default=None, sa_column=Column(Text))
     run_after: Optional[datetime] = _created()
     created_at: Optional[datetime] = _created()
-    updated_at: Optional[datetime] = _created()
+    updated_at: Optional[datetime] = _updated()
+
+
+class LoginAttempt(SQLModel, table=True):
+    """Throttling record for the login endpoint.
+
+    Deliberately NOT tenant-scoped and has no RLS: login happens before any
+    tenant is known, so there is no context to scope it by.
+
+    Postgres-backed rather than in-memory because the counter has to hold
+    across app instances and restarts — and we have no Redis by design.
+    It doubles as the failed-login trail, which a legal product wants
+    regardless.
+    """
+
+    __tablename__ = "login_attempts"
+
+    id: UUID = _pk()
+    email: str = Field(sa_column=Column(CITEXT, nullable=False))
+    client_ip: Optional[str] = Field(default=None, sa_column=Column(Text))
+    succeeded: bool = Field(sa_column=Column(Boolean, nullable=False))
+    attempted_at: Optional[datetime] = _created()

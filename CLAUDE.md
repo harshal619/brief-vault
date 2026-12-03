@@ -5,6 +5,7 @@ organized by Client → Matter, not generic folders. Litigation matters also
 get case tracking (hearings, orders) synced from a third-party eCourts
 aggregator.
 
+How we build — read before writing code: @implementation-rules.md
 Full rationale: @architecture-decisions.md
 Database reference — NOT the source of truth: @schema.sql
 
@@ -123,3 +124,7 @@ All three files live at the repo root so the references above resolve.
 If a task seems to call for something in the "explicitly deferred" list,
 stop and ask rather than building it — these were deliberate scope cuts,
 not oversights.
+
+When a rule gets decided, or a gap in the "Known gaps" table gets closed,
+update @implementation-rules.md in the same change. A rule that lives only
+in a conversation is a rule that will be broken.

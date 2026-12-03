@@ -10,12 +10,14 @@ from typing import Annotated
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session, select
 
 from app.db import tenant_session
+from app.storage import Storage, get_storage
 from app.models import User
+from app.exceptions import NotAuthenticated
 from app.security import decode_access_token
 
 bearer = HTTPBearer(auto_error=False)
@@ -31,12 +33,12 @@ def get_principal(
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Principal:
     if creds is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+        raise NotAuthenticated
     try:
         payload = decode_access_token(creds.credentials)
         return Principal(user_id=UUID(payload["sub"]), tenant_id=UUID(payload["tid"]))
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token") from exc
+        raise NotAuthenticated("Invalid token") from exc
 
 
 def get_session(
@@ -62,8 +64,11 @@ def get_current_user(
     if user is None or not user.is_active:
         # RLS also hides users from other tenants, so a token whose tenant
         # does not match lands here too.
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found or inactive")
+        raise NotAuthenticated("User not found or inactive")
     return user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+StorageDep = Annotated[Storage, Depends(get_storage)]

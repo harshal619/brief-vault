@@ -1,26 +1,27 @@
-"""Login.
+"""Login endpoint. HTTP only — the logic is in app.services.auth."""
 
-The only place in the app that touches the database without tenant context.
-`users` has RLS, so an ordinary query here returns nothing — the lookup goes
-through auth_lookup_user(), a SECURITY DEFINER function that returns three
-columns and nothing else. Do not add a second route that does this.
-"""
-
-from uuid import UUID
-
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, EmailStr
-from sqlalchemy import text
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, EmailStr, Field
 
 from app.db import unscoped_session
-from app.security import create_access_token, verify_password
+from app.services import auth as auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
+    # EmailStr caps at a sane length, but bound it explicitly anyway so an
+    # oversized value is rejected before it reaches bcrypt or the database.
+    email: EmailStr = Field(max_length=320)
+    # 72 bytes is bcrypt's hard ceiling; beyond it the tail is silently
+    # ignored, so it is bounded here.
+    #
+    # Deliberately NO min_length. A minimum belongs on registration and
+    # password change, never on login: enforced here it would permanently
+    # lock out any account whose password predates a policy change, and it
+    # would answer short attempts with 422 instead of 401 — telling an
+    # attacker the policy and making those attempts distinguishable.
+    password: str = Field(max_length=72)
 
 
 class TokenResponse(BaseModel):
@@ -29,24 +30,12 @@ class TokenResponse(BaseModel):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(body: LoginRequest) -> TokenResponse:
+def login(body: LoginRequest, request: Request) -> TokenResponse:
     with unscoped_session() as session:
-        row = session.execute(
-            text("SELECT id, tenant_id, hashed_password FROM auth_lookup_user(:email)"),
-            {"email": body.email},
-        ).one_or_none()
-
-    # Verify a dummy hash when the user is absent so that a missing account
-    # and a wrong password take the same time. Otherwise the endpoint
-    # becomes an email-enumeration oracle.
-    hashed = row.hashed_password if row else "$2b$12$" + "." * 53
-    ok = verify_password(body.password, hashed)
-
-    if not row or not ok:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
-
-    return TokenResponse(
-        access_token=create_access_token(
-            user_id=UUID(str(row.id)), tenant_id=UUID(str(row.tenant_id))
+        token = auth_service.login(
+            session,
+            email=body.email,
+            password=body.password,
+            client_ip=request.client.host if request.client else None,
         )
-    )
+    return TokenResponse(access_token=token)

@@ -7,17 +7,40 @@ import bcrypt
 import jwt
 
 from app.config import get_settings
+from app.exceptions import PasswordTooLong
 
 settings = get_settings()
 
 
+BCRYPT_MAX_BYTES = 72
+
+
+def _check_length(plain: str) -> bytes:
+    """bcrypt ignores everything past byte 72.
+
+    Left unchecked, a 100-character passphrase is silently reduced to its
+    first 72 bytes — and any two passphrases sharing that prefix both
+    authenticate. Note bytes, not characters: Devanagari and other
+    multi-byte text hits the ceiling far sooner than it looks.
+    """
+    encoded = plain.encode()
+    if len(encoded) > BCRYPT_MAX_BYTES:
+        raise PasswordTooLong
+    return encoded
+
+
 def hash_password(plain: str) -> str:
-    return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(_check_length(plain), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
+    encoded = plain.encode()
+    if len(encoded) > BCRYPT_MAX_BYTES:
+        # We refuse to hash anything longer, so no stored hash can match.
+        # Rejecting here reveals only the length the caller already chose.
+        return False
     try:
-        return bcrypt.checkpw(plain.encode(), hashed.encode())
+        return bcrypt.checkpw(encoded, hashed.encode())
     except (ValueError, TypeError):
         # Malformed hash in the database — treat as a failed login, never
         # as a crash that reveals which accounts have bad data.

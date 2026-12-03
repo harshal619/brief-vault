@@ -1,0 +1,252 @@
+---
+name: lawit-implementation
+description: Implementation standards for the Law-IT platform — layering, per-endpoint checklist, database, security, observability and testing rules. Read before writing or reviewing any backend code in this repo. Update it whenever a rule is decided or a gap is closed.
+---
+
+# Law-IT Implementation Rules
+
+CLAUDE.md says **what must be true** (the architectural invariants).
+This file says **how we build** — the standards every piece of code is held
+to, and the checklist a change is reviewed against.
+
+**This file is living.** When a decision is made, write it here. When a gap
+in "Known gaps" is closed, move it out. A rule that exists only in a
+conversation will be forgotten by the next person, including a future
+version of whoever wrote it.
+
+---
+
+## 1. Layering
+
+Decided after reviewing a Clean Architecture skill against this codebase.
+We take the part that earns its keep and skip the rest.
+
+**Do:**
+- **Business logic lives in `app/services/`**, not in routers. Routers do
+  HTTP: parse, call a service, shape a response. If an endpoint contains a
+  rule, a lock, or more than one write, it belongs in a service.
+- **Raise domain exceptions from services** (`DuplicateMatterNumber`,
+  `MatterNotFound`), and map them to HTTP in one app-level handler.
+  Services must not import `fastapi`.
+- **Separate request/response DTOs from table models.** Never return a
+  SQLModel table class from an endpoint — it leaks `hashed_password`,
+  `tenant_id` and every column added later, and welds the API contract to
+  the schema.
+
+**Do not:**
+- **No repository pattern.** No `IRepository`/`Repository` pairs.
+- **No separate domain entities with `_to_entity` mappers.**
+- **No `dependency-injector`.** FastAPI's `Depends` is our DI.
+- **No async SQLAlchemy.** Sync, with `def` endpoints in FastAPI's
+  threadpool. Revisit only when a streaming AI endpoint actually ships.
+
+**Why:** Clean Architecture assumes a dumb, replaceable database. Ours is
+the opposite by design — tenant isolation, cross-tenant referential
+integrity, uniqueness and append-only audit are all enforced *in Postgres*
+precisely because application code cannot be trusted with them. Layers that
+pretend the database is a detail would misrepresent where our rules live,
+and a DI container that hides session creation would obscure the single
+most security-critical line in the codebase.
+
+---
+
+## 2. Every endpoint checklist
+
+Run this before considering any endpoint done.
+
+- [ ] **Session comes from `Depends(get_session)`.** Never construct a
+      `Session`. Never import `engine` outside `app/db.py`.
+- [ ] **Collection endpoints are paginated.** `limit` (default 50, max 200)
+      and `offset`, with a total count. Adding this later is a breaking
+      change for every client.
+- [ ] **Every string field has `max_length`.** Postgres `TEXT` has no limit;
+      without one, a field accepts megabytes. Storage is our main cost
+      driver — unbounded text is both an abuse and a cost vector.
+- [ ] **Route is under `/v1/`.** Free now, breaking later.
+- [ ] **Another tenant's resource returns 404, never 403.** A 403 confirms
+      the row exists, turning the endpoint into an oracle for what other
+      firms hold.
+- [ ] **Mutations and document reads write an `audit_log` row**, inside the
+      same tenant transaction. See §3.
+- [ ] **Errors are domain exceptions**, not inline `HTTPException`.
+- [ ] **No privileged data in error messages.** Never surface a raw driver
+      error: `psycopg` puts row values in its messages, and our rows are
+      privileged client material.
+
+---
+
+## 3. Audit logging
+
+Non-negotiable, and the justification for having no per-matter access
+control. If this is not written, the flat access model is indefensible.
+
+- Write an `audit_log` row for every `create`, `update`, `delete`,
+  `download`, and for **every document `view`**.
+- Write it in the **same transaction** as the action, so an action can never
+  exist without its audit entry.
+- `audit_log` is **append-only**. Never `UPDATE`, never `DELETE`. The RLS
+  policies and the `REVOKE` enforce this; do not add a `FOR ALL` policy.
+- Put identifying context in `metadata` (the JSONB column, mapped as `meta`
+  in Python), not in a prose message.
+
+---
+
+## 4. Database
+
+- **Composite foreign keys** on `(tenant_id, parent_id)` between
+  tenant-scoped tables. Never single-column. FK checks ignore RLS.
+- **RLS policies compare against**
+  `NULLIF(current_setting('app.current_tenant', true), '')::uuid`, in that
+  exact shape. Verified: after a `SET LOCAL`, the GUC reads back as `''`,
+  not NULL, and `''::uuid` raises.
+- **`FORCE ROW LEVEL SECURITY` on every tenant-scoped table except `users`.**
+  Verified: under FORCE, a `SECURITY DEFINER` function owned by a
+  non-superuser reads zero rows, so `auth_lookup_user()` would return
+  nothing and login would be impossible. Do not "tidy up" that exception.
+- **Alembic autogenerate cannot see** RLS policies, FORCE, functions,
+  extensions, or expression/partial indexes — and will emit `DROP` for
+  things it does not understand. Hand-write the security layer and read
+  every generated migration before applying it.
+- **`updated_at` needs a trigger**, not just a default. ORM-level `onupdate`
+  misses the job worker and any raw SQL.
+- **Soft delete only.** Set `is_deleted`/`deleted_at`, keep the row and the
+  S3 object for ~30 days. Hard purge happens in a background job, never
+  inline with a request.
+- **Never derive `matters.matter_number`.** It is typed in by the user,
+  opaque and non-sequential. A duplicate is form validation, never a 500.
+- **`document_versions.version_number`** is assigned as `max + 1` under a
+  row lock on the parent document (`SELECT ... FOR UPDATE`), or concurrent
+  uploads collide.
+
+---
+
+## 5. Security
+
+- **The app connects as `lawit_app`, which owns nothing.** Postgres does not
+  enforce RLS against a table's owner, and that bypass is completely
+  silent. `validate_for_production()` must refuse to start otherwise.
+- **`auth_lookup_user()` is the only `SECURITY DEFINER` function** and the
+  only read without tenant context. Do not widen what it returns. Do not
+  add a second one.
+- **Cap passwords at 72 bytes** (reject, or SHA-256 pre-hash). bcrypt
+  silently ignores everything past byte 72, so two passphrases sharing a
+  72-byte prefix both authenticate.
+- **Rate-limit every auth endpoint.** Timing-safe comparison is close to
+  pointless without it; the real attack is volume.
+- **S3 buckets are never public.** Files reach the browser only through a
+  short-lived presigned URL, issued after an app-level permission check.
+- **Sanitise anything user-supplied that enters a storage key.** Filenames
+  carry slashes, unicode and unbounded length, and they land in S3 access
+  logs — which means privileged matter names in CloudTrail.
+- **`tenant_id` always comes from the signed token**, never from a request
+  body or query parameter.
+
+---
+
+## 6. Observability
+
+- **Structured logging with a request id** on every request, propagated into
+  service calls. GlitchTip (self-hosted, Sentry-SDK-compatible) is the error
+  sink.
+- **One global exception handler** that logs the real error and returns a
+  generic message, redacting driver output.
+- **Liveness and readiness are different.** `/health` may be shallow;
+  readiness must actually check the database, or a load balancer will keep
+  routing to an instance whose pool is dead.
+- **Never log document text, extracted content, or full request bodies.**
+  Metadata only. This is privileged material.
+
+---
+
+## 7. Testing
+
+- **Anything touching RLS is tested against real Postgres.** Never SQLite,
+  never a mocked session. RLS does not exist outside Postgres, so a mock
+  makes every isolation test pass vacuously.
+- **Tests exercise the app as `lawit_app`, over real HTTP.** Seeding may use
+  the owner connection; assertions must not.
+- **Every new tenant-scoped table gets an isolation test**: tenant A cannot
+  read, write, or foreign-key to tenant B's row.
+- **Test the failure, not just the success.** The valuable assertions here
+  are the 404s, the rejected writes and the refused foreign keys.
+
+---
+
+## 8. Known gaps
+
+Open items, tracked so they are not rediscovered. Close one → delete it and
+note the rule above.
+
+Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
+`tests/test_hardening.py` — 40 tests passing:
+
+- Audit writes live in `app/services/`, in the action's own transaction.
+- `updated_at` has both ORM `onupdate` and a BEFORE UPDATE trigger; a test
+  asserts every table with the column also has the trigger.
+- Every DTO field is bounded, plus a 2MB request body cap in middleware.
+- Passwords are capped at 72 **bytes**, measured in bytes not characters.
+- Login is throttled per email and per IP, Postgres-backed.
+- `validate_for_production` parses the URL username instead of substring
+  matching.
+- Structured logging with a request id on every response; one handler for
+  domain errors and one that redacts everything else.
+- `/health` (liveness) and `/ready` (checks the database) are separate.
+- `/matters` and `/clients` paginate, capped at 200.
+
+| # | Gap | Severity | Status |
+|---|---|---|---|
+| 11 | No CORS configuration | Medium | Open |
+| 12 | Routes are not under `/v1/` | Medium | Open |
+| 13 | `custom_fields` never validated against `field_definitions` | Medium | Open |
+| 14 | No token revocation or logout; 12-hour JWT | Medium | Open |
+| 15 | No CI; `ruff` configured but never run; repo not git-initialised | Medium | Open |
+| 16 | Alembic lacks `compare_server_default=True` | Low | Open |
+| 17 | Connection pool unconfigured against RDS t3.micro's ~85 limit | Low | Open |
+| 18 | No password policy anywhere — `min_length` belongs on registration and password change, deliberately NOT on login | Medium | Open |
+| 19 | `login_attempts` grows forever; needs a purge job alongside the soft-delete purge | Low | Open |
+| 20 | Upload streams through the API; presigned PUT is the upgrade when 20MB files hurt | Low | Accepted for v1 |
+| 21 | Storage keys embed the filename, so matter names reach S3 access logs and CloudTrail | Medium | Open |
+| 22 | A presigned URL, once minted, is usable and shareable until it expires — audit records the minting, not the use | Low | Accepted (short TTL) |
+| 23 | `purge_deleted` has no scheduler; it runs only when a job row is inserted | Medium | Open |
+| 24 | eCourts sync, frontend not built | — | Not started |
+
+## 10. Documents
+
+- **Re-upload never overwrites.** It adds a `document_versions` row with its
+  own storage key. No object is ever replaced, so history stays intact.
+- **Bytes are written to storage before the row is committed.** A stored
+  object with no row is recoverable garbage; a row pointing at an object
+  that was never written is a broken document the user can see and cannot
+  open.
+- **`version_number` is `max + 1` under `SELECT ... FOR UPDATE`** on the
+  parent document. Without the lock, concurrent uploads collide.
+- **Extraction is a background job**, never inline — a large PDF takes
+  seconds to parse and the upload must not wait on it.
+- **A scanned PDF is `not_searchable_scanned`, not `failed`.** It means "we
+  looked, there was nothing to read." It is also the OCR upgrade path:
+  those are the rows to reprocess when OCR ships.
+- **Extraction never raises.** An unreadable file must not take down the
+  upload or the worker.
+- **pdfplumber, not PyMuPDF.** PyMuPDF is AGPL-3.0; for a commercial SaaS
+  that means open-sourcing the product or buying a licence.
+- **Sanitise every filename entering a storage key.** They arrive with
+  slashes, newlines, unicode and no length limit; unsanitised they can
+  forge key prefixes. The original is preserved in `documents.file_name`.
+- **Delete is always soft.** The row and the object both survive the
+  ~30-day window. `purge_deleted` is the only code that destroys bytes,
+  and it never runs on a user request.
+- **The worker connects as the owner, not `lawit_app`.** It legitimately
+  works across tenants, setting `SET LOCAL` per job from the job's own
+  `tenant_id`. This is why `jobs` has no RLS.
+
+---
+
+## 9. Deferred by decision, not oversight
+
+Do not build these without asking. They were deliberate scope cuts — see
+the reasoning in architecture-decisions.md.
+
+OCR · any AI feature · Langfuse · billing and invoicing · a self-service
+custom-field or section-template builder · our own eCourts scraper ·
+multi-AZ, read replicas, caching, load balancer (premature below ~50
+tenants) · per-matter access control · sharding

@@ -41,7 +41,8 @@ def seed(owner_engine):
         for table in (
             "case_orders", "case_hearings", "document_versions", "documents",
             "litigation_details", "matter_advocates", "audit_log", "matters",
-            "clients", "field_definitions", "jobs", "users", "tenants",
+            "clients", "field_definitions", "jobs", "login_attempts",
+            "users", "tenants",
         ):
             conn.execute(text(f"DELETE FROM {table}"))
 
@@ -91,6 +92,25 @@ def seed(owner_engine):
             },
         )
     yield
+
+
+@pytest.fixture(scope="session")
+def storage(tmp_path_factory):
+    """LocalStorage rooted in a temp dir, so tests never touch a bucket."""
+    from app.storage import LocalStorage
+
+    return LocalStorage(str(tmp_path_factory.mktemp("storage")))
+
+
+@pytest.fixture(autouse=True)
+def _use_test_storage(storage):
+    """Point the app's storage dependency at the temp backend."""
+    from app.main import app
+    from app.storage import get_storage
+
+    app.dependency_overrides[get_storage] = lambda: storage
+    yield
+    app.dependency_overrides.pop(get_storage, None)
 
 
 @pytest.fixture

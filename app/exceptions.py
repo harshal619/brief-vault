@@ -1,0 +1,81 @@
+"""Domain exceptions.
+
+Services raise these; one handler in main.py turns them into HTTP. Nothing
+in app/services/ imports fastapi, so business rules stay testable without a
+request and reusable from the job worker.
+
+`message` is client-visible and must never carry privileged data — no row
+values, no driver output, no indication of whether an account exists.
+"""
+
+
+class DomainError(Exception):
+    status_code = 500
+    message = "Internal error"
+
+    def __init__(self, message: str | None = None):
+        if message is not None:
+            self.message = message
+        super().__init__(self.message)
+
+
+class NotAuthenticated(DomainError):
+    status_code = 401
+    message = "Not authenticated"
+
+
+class InvalidCredentials(DomainError):
+    status_code = 401
+    # Deliberately identical for a wrong password and an unknown address,
+    # so the endpoint cannot be used to enumerate who has an account.
+    message = "Incorrect email or password"
+
+
+class TooManyAttempts(DomainError):
+    status_code = 429
+    message = "Too many attempts. Try again later."
+
+
+class PasswordTooLong(DomainError):
+    status_code = 422
+    # bcrypt ignores everything past byte 72, so a longer password would be
+    # silently truncated. Reject rather than quietly weaken it.
+    message = "Password must be at most 72 bytes"
+
+
+class NotFound(DomainError):
+    status_code = 404
+    message = "Not found"
+
+
+class ClientNotFound(NotFound):
+    message = "Client not found"
+
+
+class MatterNotFound(NotFound):
+    # Also raised for another tenant's matter. A 403 would confirm the row
+    # exists, turning the endpoint into an oracle for other firms' briefs.
+    message = "Matter not found"
+
+
+class DocumentNotFound(NotFound):
+    # Covers another tenant's document, a soft-deleted one, and one that
+    # never existed. Indistinguishable from outside, on purpose.
+    message = "Document not found"
+
+
+class UnknownClient(DomainError):
+    status_code = 400
+    message = "Unknown client"
+
+
+class DuplicateMatterNumber(DomainError):
+    status_code = 409
+
+    def __init__(self, matter_number: str):
+        super().__init__(f"Brief No. {matter_number!r} is already in use")
+
+
+class RequestTooLarge(DomainError):
+    status_code = 413
+    message = "Request body too large"
