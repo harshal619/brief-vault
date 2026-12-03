@@ -269,6 +269,42 @@ primary value prop — though case tracking was later added as a feature
   generate migrations that drop things it does not understand, so every
   generated migration gets read before it is applied.
 
+## Packaging & deployment
+
+- **No containers for v1.** A Python venv plus two systemd units (app and
+  job worker) on a single EC2 instance, per stage 1 of the scaling roadmap.
+- **The deciding reason is the development machine.** Docker cannot be
+  installed on it. The main argument for containers is that the same
+  artifact runs in dev and prod — but containerising only production would
+  *split* dev and prod rather than unify them, which inverts the benefit
+  and makes a production bug harder to reproduce locally, not easier.
+- **The second usual argument does not apply either.** Containers earn
+  their keep by pinning system-level dependencies, and our surface is
+  unusually thin: Python, pure-Python packages, and psycopg's binary
+  wheels. No native toolchain, no system libraries. Precisely *because*
+  OCR is cut from v1 there is no Tesseract — the one dependency that would
+  make the case obvious.
+- On a `t3.micro`, the Docker daemon also costs 100–200MB of a 1GB box, and
+  systemd running two units is simpler than a container runtime on a single
+  host.
+- **The app is kept container-ready regardless**, and already is: config
+  comes from the environment, files live in S3, the job queue is in
+  Postgres, logs go to stdout. Nothing holds local state a container would
+  break. A Dockerfile stays a short step away rather than a rewrite.
+- **Revisit when any of these happen:**
+  1. **OCR ships** — Tesseract plus its language data is a real system
+     dependency, and that is the moment containers pay for themselves.
+  2. **More than one app instance** behind a load balancer (roadmap
+     stage 3).
+  3. **Docker becomes available on the dev machine**, which removes the
+     dev/prod split objection entirely.
+- **Independent of the gateway decision.** Request-rate shaping needs a WAF
+  or ALB in front of the app, and that is just as necessary with a venv
+  deployment as with containers. Do not treat "we are not dockerising" as
+  "we have no edge."
+- CI can build images without Docker on the developer's machine, so that
+  is never the blocker if the decision changes.
+
 ## Verified RLS behaviour (tested, not assumed)
 
 Both of these were found by running the schema against Postgres 19 and

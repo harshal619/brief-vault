@@ -13,6 +13,7 @@ from sqlalchemy import text
 from app.config import DEV_JWT_SECRET, Settings
 from app.exceptions import PasswordTooLong
 from app.security import hash_password, verify_password
+from app.services import auth as auth_service
 from tests.conftest import CLIENT_A, MATTER_A, PASSWORD, TENANT_A
 
 
@@ -175,23 +176,37 @@ class TestBcryptCeiling:
 
 
 class TestLoginThrottle:
-    """Gap 5. Timing-safe comparison is pointless without this."""
+    """Gap 5. Per-ACCOUNT lockout — deliberately not rate limiting, which
+    is the gateway's job. Threshold is lowered here so the test does not
+    spend 50 bcrypt verifies proving an off-by-one."""
+
+    @pytest.fixture(autouse=True)
+    def _low_threshold(self, monkeypatch):
+        monkeypatch.setattr(auth_service, "MAX_FAILURES_PER_EMAIL", 3)
 
     def _fail(self, client, email="anil@firma.in"):
         return client.post("/auth/login", json={"email": email, "password": "wrongpass"})
 
     def test_repeated_failures_are_eventually_throttled(self, client):
-        codes = [self._fail(client).status_code for _ in range(12)]
-        assert 429 in codes, "brute force was never throttled"
+        codes = [self._fail(client).status_code for _ in range(5)]
+        assert 429 in codes, "credential stuffing was never stopped"
         assert codes[0] == 401, "throttled before any attempt was made"
 
     def test_throttle_applies_to_unknown_addresses_too(self, client):
         """Locking only real accounts would make the lockout itself an
         enumeration oracle."""
-        codes = [
-            self._fail(client, "nobody@nowhere.in").status_code for _ in range(12)
-        ]
+        codes = [self._fail(client, "nobody@nowhere.in").status_code for _ in range(5)]
         assert 429 in codes
+
+    def test_one_account_lockout_does_not_affect_another(self, client):
+        """The regression this guards: a per-IP counter would see both
+        users behind one load-balancer address and lock out the whole
+        platform at once."""
+        for _ in range(5):
+            self._fail(client, "anil@firma.in")
+        assert self._fail(client, "anil@firma.in").status_code == 429
+        # Different account, same source address — must still be served.
+        assert self._fail(client, "priya@firmb.in").status_code == 401
 
     def test_failures_are_recorded_even_though_login_raised(self, client, owner_engine):
         """The session rolls back on exception, so this only works because

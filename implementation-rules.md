@@ -131,8 +131,22 @@ control. If this is not written, the flat access model is indefensible.
 - **Cap passwords at 72 bytes** (reject, or SHA-256 pre-hash). bcrypt
   silently ignores everything past byte 72, so two passphrases sharing a
   72-byte prefix both authenticate.
-- **Rate-limit every auth endpoint.** Timing-safe comparison is close to
-  pointless without it; the real attack is volume.
+- **Rate limiting and account lockout are different things. Do not merge
+  them.**
+  - *Request-rate shaping belongs at the gateway* (WAF / ALB / CloudFront).
+    By the time a request reaches the app it has cost a worker thread, a
+    pooled connection and a query — an app cannot defend itself against
+    volume. Never add a per-IP limiter in application code: it duplicates
+    the gateway and misfires behind a load balancer, where
+    `request.client.host` is the balancer and one counter would lock out
+    every tenant at once.
+  - *Per-account failure lockout belongs in the app*, because a gateway
+    counts requests but does not know whether a login FAILED and cannot
+    key on an email inside a JSON body. Credential stuffing — thousands of
+    botnet IPs sending one request each at one account — is invisible to a
+    per-IP limiter and visible only to us.
+- **The failure counter is checked before the bcrypt verify**, so a
+  locked-out attempt costs one indexed query rather than ~100ms of hashing.
 - **S3 buckets are never public.** Files reach the browser only through a
   short-lived presigned URL, issued after an app-level permission check.
 - **Sanitise anything user-supplied that enters a storage key.** Filenames
@@ -199,7 +213,7 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 | 12 | Routes are not under `/v1/` | Medium | Open |
 | 13 | `custom_fields` never validated against `field_definitions` | Medium | Open |
 | 14 | No token revocation or logout; 12-hour JWT | Medium | Open |
-| 15 | No CI; `ruff` configured but never run; repo not git-initialised | Medium | Open |
+| 15 | No CI pipeline; `ruff` is configured in pyproject.toml but has never been run | Medium | Open |
 | 16 | Alembic lacks `compare_server_default=True` | Low | Open |
 | 17 | Connection pool unconfigured against RDS t3.micro's ~85 limit | Low | Open |
 | 18 | No password policy anywhere — `min_length` belongs on registration and password change, deliberately NOT on login | Medium | Open |
@@ -208,7 +222,19 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 | 21 | Storage keys embed the filename, so matter names reach S3 access logs and CloudTrail | Medium | Open |
 | 22 | A presigned URL, once minted, is usable and shareable until it expires — audit records the minting, not the use | Low | Accepted (short TTL) |
 | 23 | `purge_deleted` has no scheduler; it runs only when a job row is inserted | Medium | Open |
-| 24 | eCourts sync, frontend not built | — | Not started |
+| 24 | **No gateway exists.** No WAF, ALB or nginx in front of the app, so nothing does request-rate shaping. "The gateway handles it" is correct and also means it is not done | High | Open |
+| 25 | `X-Forwarded-For` is not handled, so `client_ip` on `login_attempts` records the load balancer once one exists | Medium | Open |
+| 26 | Account lockout is itself a DoS vector — an attacker who knows a lawyer's email can lock them out. Raising the threshold to 50 reduces accidental lockouts but does NOT fix this; CAPTCHA-after-N is the real answer | Medium | Open |
+| 27 | No deployment artifact: no systemd units for app and worker, no deploy script, no CI pipeline. Decided against containers for v1 (see architecture doc), so this is the path that has to exist instead | High | Open |
+| 28 | eCourts sync, frontend not built | — | Not started |
+
+Settled, do not re-litigate (reasoning in architecture-decisions.md):
+
+- **No Docker for v1** — venv plus systemd on one EC2. Containerising only
+  production would split dev and prod rather than unify them, and our
+  system-dependency surface is too thin to need it. Revisit when OCR ships
+  (Tesseract), at multi-instance, or if Docker becomes available locally.
+  This is *not* a decision about the edge — a gateway is still required.
 
 ## 10. Documents
 
