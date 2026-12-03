@@ -120,7 +120,7 @@ def client():
 
 
 def _token(client: TestClient, email: str) -> str:
-    resp = client.post("/auth/login", json={"email": email, "password": PASSWORD})
+    resp = client.post("/v1/auth/login", json={"email": email, "password": PASSWORD})
     assert resp.status_code == 200, resp.text
     return resp.json()["access_token"]
 

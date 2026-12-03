@@ -62,7 +62,8 @@ Run this before considering any endpoint done.
 - [ ] **Every string field has `max_length`.** Postgres `TEXT` has no limit;
       without one, a field accepts megabytes. Storage is our main cost
       driver — unbounded text is both an abuse and a cost vector.
-- [ ] **Route is under `/v1/`.** Free now, breaking later.
+- [ ] **Route is under `/v1/`.** `/health` and `/ready` are the exceptions —
+      a probe URL that moves with an API version is a probe that breaks.
 - [ ] **Another tenant's resource returns 404, never 403.** A 403 confirms
       the row exists, turning the endpoint into an oracle for what other
       firms hold.
@@ -209,14 +210,14 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 
 | # | Gap | Severity | Status |
 |---|---|---|---|
-| 11 | No CORS configuration | Medium | Open |
-| 12 | Routes are not under `/v1/` | Medium | Open |
+| 30 | No email verification on signup, so addresses are unverified and nothing limits bulk tenant creation. Gateway rate limiting plus verification is the answer; neither exists | Medium | Open |
+| 31 | Password blocklist is 10 hardcoded entries, not a breach corpus | Low | Open |
 | 13 | `custom_fields` never validated against `field_definitions` | Medium | Open |
 | 14 | No token revocation or logout; 12-hour JWT | Medium | Open |
 | 15 | No CI pipeline; `ruff` is configured in pyproject.toml but has never been run | Medium | Open |
 | 16 | Alembic lacks `compare_server_default=True` | Low | Open |
 | 17 | Connection pool unconfigured against RDS t3.micro's ~85 limit | Low | Open |
-| 18 | No password policy anywhere — `min_length` belongs on registration and password change, deliberately NOT on login | Medium | Open |
+
 | 19 | `login_attempts` grows forever; needs a purge job alongside the soft-delete purge | Low | Open |
 | 20 | Upload streams through the API; presigned PUT is the upgrade when 20MB files hurt | Low | Accepted for v1 |
 | 21 | Storage keys embed the filename, so matter names reach S3 access logs and CloudTrail | Medium | Open |
@@ -226,7 +227,7 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 | 25 | `X-Forwarded-For` is not handled, so `client_ip` on `login_attempts` records the load balancer once one exists | Medium | Open |
 | 26 | Account lockout is itself a DoS vector — an attacker who knows a lawyer's email can lock them out. Raising the threshold to 50 reduces accidental lockouts but does NOT fix this; CAPTCHA-after-N is the real answer | Medium | Open |
 | 27 | No deployment artifact: no systemd units for app and worker, no deploy script, no CI pipeline. Decided against containers for v1 (see architecture doc), so this is the path that has to exist instead | High | Open |
-| 28 | eCourts sync, frontend not built | — | Not started |
+| 29 | eCourts sync, frontend not built | — | Not started |
 
 Settled, do not re-litigate (reasoning in architecture-decisions.md):
 
@@ -236,7 +237,28 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
   (Tesseract), at multi-instance, or if Docker becomes available locally.
   This is *not* a decision about the edge — a gateway is still required.
 
-## 10. Documents
+## 10. Onboarding & auth paths
+
+- **Exactly one `SECURITY DEFINER` function exists** (`auth_lookup_user`).
+  Registration deliberately does not add a second: `tenants` has no RLS, so
+  the tenant row is inserted with no context, and the same transaction then
+  adopts that tenant id via `set_config` — after which inserting the first
+  user is an ordinary tenant-scoped write the policy approves on its own
+  terms. Prefer this ordering trick over a new bypass, always.
+- **Password policy lives in `app/services/onboarding.validate_password`**,
+  not in a DTO, so registration and any future password-change route apply
+  it identically. Length over composition (NIST SP 800-63B) — no "must
+  contain a symbol" rules, which push people toward `Passw0rd!`.
+- **Never enforce a password minimum on login.** See the comment in
+  `routers/auth.py`: it locks out accounts predating a policy change and
+  turns short attempts into a distinguishable response.
+- **Registration failures must leave nothing behind** — no orphan tenant
+  from a weak password or a duplicate email. Both are tested.
+- **Signup errors must not reveal where an address is registered.** Email
+  is unique portal-wide, so "taken" can mean "taken at another firm";
+  distinguishing the two would leak which firms use the product.
+
+## 11. Documents
 
 - **Re-upload never overwrites.** It adds a `document_versions` row with its
   own storage key. No object is ever replaced, so history stays intact.

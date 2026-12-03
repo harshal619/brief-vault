@@ -22,7 +22,7 @@ class TestAuditLog:
 
     def test_creating_a_matter_writes_an_audit_row(self, client, auth_a, owner_engine):
         client.post(
-            "/matters",
+            "/v1/matters",
             headers=auth_a,
             json={
                 "client_id": str(CLIENT_A),
@@ -40,14 +40,14 @@ class TestAuditLog:
         assert rows[0].metadata["matter_number"] == "971299"
 
     def test_viewing_a_matter_is_recorded(self, client, auth_a, owner_engine):
-        client.get(f"/matters/{MATTER_A}", headers=auth_a)
+        client.get(f"/v1/matters/{MATTER_A}", headers=auth_a)
         with owner_engine.begin() as conn:
             actions = conn.execute(text("SELECT action FROM audit_log")).scalars().all()
         assert actions == ["view"]
 
     def test_listing_is_not_audited(self, client, auth_a, owner_engine):
         """Auditing every list would bury the entries that matter."""
-        client.get("/matters", headers=auth_a)
+        client.get("/v1/matters", headers=auth_a)
         with owner_engine.begin() as conn:
             count = conn.execute(text("SELECT count(*) FROM audit_log")).scalar()
         assert count == 0
@@ -55,7 +55,7 @@ class TestAuditLog:
     def test_audit_row_carries_the_acting_user_and_tenant(
         self, client, auth_a, owner_engine
     ):
-        client.get(f"/matters/{MATTER_A}", headers=auth_a)
+        client.get(f"/v1/matters/{MATTER_A}", headers=auth_a)
         with owner_engine.begin() as conn:
             row = conn.execute(text("SELECT tenant_id, user_id FROM audit_log")).one()
         assert str(row.tenant_id) == str(TENANT_A)
@@ -65,7 +65,7 @@ class TestAuditLog:
         """The log records what happened, not what was attempted — the
         audit write shares the action's transaction."""
         resp = client.post(
-            "/matters",
+            "/v1/matters",
             headers=auth_a,
             json={
                 "client_id": str(CLIENT_A),
@@ -126,7 +126,7 @@ class TestInputLimits:
 
     def test_oversized_title_is_rejected(self, client, auth_a):
         resp = client.post(
-            "/matters",
+            "/v1/matters",
             headers=auth_a,
             json={
                 "client_id": str(CLIENT_A),
@@ -137,12 +137,12 @@ class TestInputLimits:
         assert resp.status_code == 422
 
     def test_oversized_client_name_is_rejected(self, client, auth_a):
-        resp = client.post("/clients", headers=auth_a, json={"name": "x" * 10_000})
+        resp = client.post("/v1/clients", headers=auth_a, json={"name": "x" * 10_000})
         assert resp.status_code == 422
 
     def test_empty_title_is_rejected(self, client, auth_a):
         resp = client.post(
-            "/matters",
+            "/v1/matters",
             headers=auth_a,
             json={"client_id": str(CLIENT_A), "matter_number": "9", "short_title": ""},
         )
@@ -170,7 +170,7 @@ class TestBcryptCeiling:
 
     def test_login_rejects_overlong_password_at_the_boundary(self, client):
         resp = client.post(
-            "/auth/login", json={"email": "anil@firma.in", "password": "a" * 73}
+            "/v1/auth/login", json={"email": "anil@firma.in", "password": "a" * 73}
         )
         assert resp.status_code == 422
 
@@ -185,7 +185,7 @@ class TestLoginThrottle:
         monkeypatch.setattr(auth_service, "MAX_FAILURES_PER_EMAIL", 3)
 
     def _fail(self, client, email="anil@firma.in"):
-        return client.post("/auth/login", json={"email": email, "password": "wrongpass"})
+        return client.post("/v1/auth/login", json={"email": email, "password": "wrongpass"})
 
     def test_repeated_failures_are_eventually_throttled(self, client):
         codes = [self._fail(client).status_code for _ in range(5)]
@@ -221,7 +221,7 @@ class TestLoginThrottle:
     def test_a_valid_login_still_works_below_the_threshold(self, client):
         self._fail(client)
         resp = client.post(
-            "/auth/login", json={"email": "anil@firma.in", "password": PASSWORD}
+            "/v1/auth/login", json={"email": "anil@firma.in", "password": PASSWORD}
         )
         assert resp.status_code == 200
 
@@ -271,7 +271,7 @@ class TestPaginationAndErrors:
     def test_limit_is_honoured(self, client, auth_a):
         for n in range(3):
             client.post(
-                "/matters",
+                "/v1/matters",
                 headers=auth_a,
                 json={
                     "client_id": str(CLIENT_A),
@@ -279,13 +279,13 @@ class TestPaginationAndErrors:
                     "short_title": f"Brief {n}",
                 },
             )
-        assert len(client.get("/matters?limit=2", headers=auth_a).json()) == 2
+        assert len(client.get("/v1/matters?limit=2", headers=auth_a).json()) == 2
 
     def test_limit_above_the_cap_is_rejected(self, client, auth_a):
-        assert client.get("/matters?limit=5000", headers=auth_a).status_code == 422
+        assert client.get("/v1/matters?limit=5000", headers=auth_a).status_code == 422
 
     def test_every_response_carries_a_request_id(self, client, auth_a):
-        resp = client.get("/matters", headers=auth_a)
+        resp = client.get("/v1/matters", headers=auth_a)
         assert resp.headers.get("x-request-id")
 
     def test_readiness_checks_the_database(self, client):

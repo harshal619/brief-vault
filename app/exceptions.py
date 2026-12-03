@@ -43,6 +43,19 @@ class PasswordTooLong(DomainError):
     message = "Password must be at most 72 bytes"
 
 
+class WeakPassword(DomainError):
+    status_code = 422
+    message = "Password does not meet requirements"
+
+
+class EmailAlreadyRegistered(DomainError):
+    status_code = 409
+    # Email is unique portal-wide, so this also fires when the address is
+    # registered at a DIFFERENT firm. The message must not distinguish the
+    # two — doing so would reveal which firms use the product.
+    message = "That email address cannot be registered"
+
+
 class NotFound(DomainError):
     status_code = 404
     message = "Not found"

@@ -41,7 +41,7 @@ def _upload(client, auth, *, matter_id=MATTER_A, name="brief.txt",
     if document_id:
         data["document_id"] = str(document_id)
     return client.post(
-        "/documents", headers=auth, data=data, files={"file": (name, content, mime)}
+        "/v1/documents", headers=auth, data=data, files={"file": (name, content, mime)}
     )
 
 
@@ -78,7 +78,7 @@ class TestUpload:
         content = b"x" * 5000
         resp = _upload(client, auth_a, content=content)
         doc_id = resp.json()["id"]
-        versions = client.get(f"/documents/{doc_id}/versions", headers=auth_a).json()
+        versions = client.get(f"/v1/documents/{doc_id}/versions", headers=auth_a).json()
         assert versions[0]["size_bytes"] == 5000
         assert versions[0]["checksum"] == hashlib.sha256(content).hexdigest()
 
@@ -88,7 +88,7 @@ class TestVersioning:
         doc_id = _upload(client, auth_a, content=b"first draft").json()["id"]
         _upload(client, auth_a, content=b"second draft", document_id=doc_id)
 
-        versions = client.get(f"/documents/{doc_id}/versions", headers=auth_a).json()
+        versions = client.get(f"/v1/documents/{doc_id}/versions", headers=auth_a).json()
         assert [v["version_number"] for v in versions] == [2, 1]
 
     def test_each_version_gets_its_own_storage_key(self, client, auth_a, owner_engine):
@@ -105,10 +105,10 @@ class TestVersioning:
     def test_current_version_points_at_the_newest(self, client, auth_a):
         doc_id = _upload(client, auth_a, content=b"first").json()["id"]
         _upload(client, auth_a, content=b"second", document_id=doc_id)
-        current = client.get(f"/documents/{doc_id}", headers=auth_a).json()[
+        current = client.get(f"/v1/documents/{doc_id}", headers=auth_a).json()[
             "current_version_id"
         ]
-        versions = client.get(f"/documents/{doc_id}/versions", headers=auth_a).json()
+        versions = client.get(f"/v1/documents/{doc_id}/versions", headers=auth_a).json()
         assert current == versions[0]["id"]
 
 
@@ -178,21 +178,21 @@ class TestExtraction:
 class TestDownload:
     def test_download_returns_a_short_lived_url(self, client, auth_a):
         doc_id = _upload(client, auth_a).json()["id"]
-        resp = client.get(f"/documents/{doc_id}/download", headers=auth_a)
+        resp = client.get(f"/v1/documents/{doc_id}/download", headers=auth_a)
         assert resp.status_code == 200
         assert resp.json()["url"]
 
     def test_url_actually_serves_the_bytes(self, client, auth_a):
         doc_id = _upload(client, auth_a, content=b"privileged content").json()["id"]
-        url = client.get(f"/documents/{doc_id}/download", headers=auth_a).json()["url"]
+        url = client.get(f"/v1/documents/{doc_id}/download", headers=auth_a).json()["url"]
         assert client.get(url).content == b"privileged content"
 
     def test_a_forged_token_is_refused(self, client):
-        assert client.get("/documents/content/not.a.token").status_code == 403
+        assert client.get("/v1/documents/content/not.a.token").status_code == 403
 
     def test_download_is_audited(self, client, auth_a, owner_engine):
         doc_id = _upload(client, auth_a).json()["id"]
-        client.get(f"/documents/{doc_id}/download", headers=auth_a)
+        client.get(f"/v1/documents/{doc_id}/download", headers=auth_a)
         with owner_engine.begin() as conn:
             actions = conn.execute(
                 text("SELECT action FROM audit_log ORDER BY created_at")
@@ -201,7 +201,7 @@ class TestDownload:
 
     def test_another_firm_cannot_download(self, client, auth_a, auth_b):
         doc_id = _upload(client, auth_a).json()["id"]
-        assert client.get(f"/documents/{doc_id}/download", headers=auth_b).status_code == 404
+        assert client.get(f"/v1/documents/{doc_id}/download", headers=auth_b).status_code == 404
 
 
 class TestSoftDelete:
@@ -209,9 +209,9 @@ class TestSoftDelete:
         self, client, auth_a, owner_engine, storage
     ):
         doc_id = _upload(client, auth_a).json()["id"]
-        assert client.delete(f"/documents/{doc_id}", headers=auth_a).status_code == 204
+        assert client.delete(f"/v1/documents/{doc_id}", headers=auth_a).status_code == 204
 
-        assert client.get(f"/documents/{doc_id}", headers=auth_a).status_code == 404
+        assert client.get(f"/v1/documents/{doc_id}", headers=auth_a).status_code == 404
         with owner_engine.begin() as conn:
             row = conn.execute(
                 text("SELECT is_deleted, deleted_at FROM documents WHERE id = :i"),
@@ -223,14 +223,14 @@ class TestSoftDelete:
 
     def test_restore_brings_it_back(self, client, auth_a):
         doc_id = _upload(client, auth_a).json()["id"]
-        client.delete(f"/documents/{doc_id}", headers=auth_a)
-        assert client.post(f"/documents/{doc_id}/restore", headers=auth_a).status_code == 200
-        assert client.get(f"/documents/{doc_id}", headers=auth_a).status_code == 200
+        client.delete(f"/v1/documents/{doc_id}", headers=auth_a)
+        assert client.post(f"/v1/documents/{doc_id}/restore", headers=auth_a).status_code == 200
+        assert client.get(f"/v1/documents/{doc_id}", headers=auth_a).status_code == 200
 
     def test_deleted_documents_drop_out_of_listings(self, client, auth_a):
         doc_id = _upload(client, auth_a).json()["id"]
-        client.delete(f"/documents/{doc_id}", headers=auth_a)
-        listed = client.get(f"/documents?matter_id={MATTER_A}", headers=auth_a).json()
+        client.delete(f"/v1/documents/{doc_id}", headers=auth_a)
+        listed = client.get(f"/v1/documents?matter_id={MATTER_A}", headers=auth_a).json()
         assert listed == []
 
 
@@ -238,7 +238,7 @@ class TestSearch:
     def test_finds_by_content(self, client, auth_a, storage, owner_engine):
         _upload(client, auth_a, name="a.txt", content=b"writ of mandamus filed")
         _run_jobs(owner_engine, storage)
-        hits = client.get("/documents/search?q=mandamus", headers=auth_a).json()
+        hits = client.get("/v1/documents/search?q=mandamus", headers=auth_a).json()
         assert len(hits) == 1
         assert hits[0]["matched"] == "content"
 
@@ -246,20 +246,20 @@ class TestSearch:
         """The half that carries v1: most uploads are scans with no text
         layer, so name search is what actually works."""
         _upload(client, auth_a, name="WP-1234-2026-petition.pdf", content=b"x")
-        hits = client.get("/documents/search?q=WP-1234", headers=auth_a).json()
+        hits = client.get("/v1/documents/search?q=WP-1234", headers=auth_a).json()
         assert len(hits) == 1
         assert hits[0]["matched"] == "name"
 
     def test_search_is_tenant_scoped(self, client, auth_a, auth_b, storage, owner_engine):
         _upload(client, auth_a, name="confidential-merger.txt", content=b"secret deal")
         _run_jobs(owner_engine, storage)
-        assert client.get("/documents/search?q=merger", headers=auth_b).json() == []
-        assert client.get("/documents/search?q=secret", headers=auth_b).json() == []
+        assert client.get("/v1/documents/search?q=merger", headers=auth_b).json() == []
+        assert client.get("/v1/documents/search?q=secret", headers=auth_b).json() == []
 
     def test_deleted_documents_are_not_searchable(self, client, auth_a):
         doc_id = _upload(client, auth_a, name="withdrawn-plea.pdf", content=b"x").json()["id"]
-        client.delete(f"/documents/{doc_id}", headers=auth_a)
-        assert client.get("/documents/search?q=withdrawn", headers=auth_a).json() == []
+        client.delete(f"/v1/documents/{doc_id}", headers=auth_a)
+        assert client.get("/v1/documents/search?q=withdrawn", headers=auth_a).json() == []
 
 
 class TestPurge:
@@ -268,8 +268,8 @@ class TestPurge:
     ):
         keep = _upload(client, auth_a, name="recent.txt").json()["id"]
         old = _upload(client, auth_a, name="old.txt").json()["id"]
-        client.delete(f"/documents/{keep}", headers=auth_a)
-        client.delete(f"/documents/{old}", headers=auth_a)
+        client.delete(f"/v1/documents/{keep}", headers=auth_a)
+        client.delete(f"/v1/documents/{old}", headers=auth_a)
 
         with owner_engine.begin() as conn:
             # Age one deletion past the 30-day recovery window.

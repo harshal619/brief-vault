@@ -3,6 +3,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
@@ -33,10 +34,28 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.include_router(auth.router)
-app.include_router(clients.router)
-app.include_router(matters.router)
-app.include_router(documents.router)
+# Everything the frontend talks to is versioned. /health and /ready are
+# deliberately NOT — they are ops endpoints for a load balancer, and a
+# probe URL that moves with an API version is a probe that breaks.
+API_PREFIX = "/v1"
+
+app.include_router(auth.router, prefix=API_PREFIX)
+app.include_router(clients.router, prefix=API_PREFIX)
+app.include_router(matters.router, prefix=API_PREFIX)
+app.include_router(documents.router, prefix=API_PREFIX)
+
+# Browsers block cross-origin XHR unless the server opts in, so without
+# this the React app fails on its first request. Origins are explicit:
+# allow_origins=["*"] cannot be combined with credentials, and a wildcard
+# on an app holding privileged client material is wrong regardless.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
+)
 
 
 @app.middleware("http")

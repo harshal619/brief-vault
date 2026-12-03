@@ -27,7 +27,7 @@ settings = get_settings()
 # Where LocalStorage's signed URLs point. Must match the route registered
 # in app/routers/documents.py — and must move with it if the API ever gains
 # a /v1 prefix. S3 presigned URLs are absolute and unaffected.
-LOCAL_CONTENT_PATH = "/documents/content"
+LOCAL_CONTENT_PATH = "/v1/documents/content"
 
 # S3 keys cap at 1024 bytes and our prefix already spends ~250 on UUIDs.
 _MAX_FILENAME = 80

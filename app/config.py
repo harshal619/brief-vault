@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     # assumes ~20MB average files, so 2MB would reject nearly everything.
     max_upload_bytes: int = 100 * 1024 * 1024
 
+    # Explicit origins for the frontend. Vite's dev server by default.
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    # Password policy. NIST SP 800-63B favours length over composition
+    # rules, so there are no "must contain a symbol" requirements here.
+    # The ceiling is bcrypt's, not a choice.
+    password_min_length: int = 10
+
     # Storage. With no bucket configured we fall back to the local backend,
     # which is what dev and tests use.
     s3_bucket: str = ""

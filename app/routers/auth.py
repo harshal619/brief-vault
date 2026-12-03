@@ -1,10 +1,13 @@
 """Login endpoint. HTTP only — the logic is in app.services.auth."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, EmailStr, Field
 
 from app.db import unscoped_session
 from app.services import auth as auth_service
+from app.services import onboarding
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -24,9 +27,43 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=72)
 
 
+class RegisterRequest(BaseModel):
+    firm_name: str = Field(min_length=1, max_length=300)
+    full_name: str = Field(min_length=1, max_length=200)
+    email: EmailStr = Field(max_length=320)
+    # Only the ceiling is enforced here; the policy itself lives in
+    # app.services.onboarding so it is applied identically by any future
+    # password-change route.
+    password: str = Field(max_length=72)
+
+
+class RegisterResponse(BaseModel):
+    tenant_id: UUID
+    access_token: str
+    token_type: str = "bearer"
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+@router.post("/register", response_model=RegisterResponse, status_code=201)
+def register(body: RegisterRequest) -> RegisterResponse:
+    """Create a firm and its first admin user.
+
+    Unauthenticated by design — this is the self-serve signup path. See
+    the onboarding service for why it needs no SECURITY DEFINER function.
+    """
+    with unscoped_session() as session:
+        tenant_id, token = onboarding.register_firm(
+            session,
+            firm_name=body.firm_name,
+            full_name=body.full_name,
+            email=body.email,
+            password=body.password,
+        )
+    return RegisterResponse(tenant_id=tenant_id, access_token=token)
 
 
 @router.post("/login", response_model=TokenResponse)
