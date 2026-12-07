@@ -18,7 +18,6 @@ Offset = Annotated[int, Query(ge=0)]
 
 
 class MatterCreate(BaseModel):
-    client_id: UUID
     # "Brief No." — opaque and user-supplied, so bounded rather than typed.
     matter_number: str = Field(min_length=1, max_length=64)
     short_title: str = Field(min_length=1, max_length=500)
@@ -29,7 +28,6 @@ class MatterCreate(BaseModel):
 
 class MatterRead(BaseModel):
     id: UUID
-    client_id: UUID
     matter_number: str
     short_title: str
     matter_type: MatterType

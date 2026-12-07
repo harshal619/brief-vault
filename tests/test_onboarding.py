@@ -59,7 +59,6 @@ class TestNewFirmIsIsolated:
         token = _register(client).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
         assert client.get("/v1/matters", headers=headers).json() == []
-        assert client.get("/v1/clients", headers=headers).json() == []
 
     def test_new_firm_cannot_reach_an_existing_matter(self, client):
         token = _register(client).json()["access_token"]
@@ -68,7 +67,7 @@ class TestNewFirmIsIsolated:
 
     def test_existing_firm_does_not_see_the_new_one(self, client, auth_a):
         _register(client)
-        assert len(client.get("/v1/clients", headers=auth_a).json()) == 1
+        assert len(client.get("/v1/matters", headers=auth_a).json()) == 1
 
     def test_the_user_is_attached_to_the_new_tenant(self, client, owner_engine):
         tenant_id = _register(client).json()["tenant_id"]

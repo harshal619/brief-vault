@@ -10,7 +10,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.db import engine
 from app.exceptions import DomainError, RequestTooLarge
-from app.routers import auth, clients, documents, matters
+from app.routers import auth, documents, matters
 
 logger = logging.getLogger("lawit")
 settings = get_settings()
@@ -40,7 +40,6 @@ app = FastAPI(
 API_PREFIX = "/v1"
 
 app.include_router(auth.router, prefix=API_PREFIX)
-app.include_router(clients.router, prefix=API_PREFIX)
 app.include_router(matters.router, prefix=API_PREFIX)
 app.include_router(documents.router, prefix=API_PREFIX)
 

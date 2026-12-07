@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.constants import sections_for
-from app.exceptions import DuplicateMatterNumber, MatterNotFound, UnknownClient
+from app.exceptions import DuplicateMatterNumber, MatterNotFound
 from app.models import AuditAction, Document, Matter, User
 from app.services import audit
 
@@ -60,10 +60,6 @@ def create_matter(session: Session, user: User, **fields) -> Matter:
             # Brief No. is typed in by the user, so a collision is ordinary
             # form validation, never a 500.
             raise DuplicateMatterNumber(fields.get("matter_number", "")) from exc
-        if isinstance(exc.orig, pg_errors.ForeignKeyViolation):
-            # Includes pointing at another tenant's client: the composite FK
-            # on (tenant_id, client_id) refuses it.
-            raise UnknownClient from exc
         raise
 
     audit.record(

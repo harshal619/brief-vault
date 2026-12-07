@@ -14,7 +14,7 @@ from app.config import DEV_JWT_SECRET, Settings
 from app.exceptions import PasswordTooLong
 from app.security import hash_password, verify_password
 from app.services import auth as auth_service
-from tests.conftest import CLIENT_A, MATTER_A, PASSWORD, TENANT_A
+from tests.conftest import MATTER_A, PASSWORD, TENANT_A
 
 
 class TestAuditLog:
@@ -25,7 +25,6 @@ class TestAuditLog:
             "/v1/matters",
             headers=auth_a,
             json={
-                "client_id": str(CLIENT_A),
                 "matter_number": "971299",
                 "short_title": "Audited brief",
             },
@@ -68,7 +67,6 @@ class TestAuditLog:
             "/v1/matters",
             headers=auth_a,
             json={
-                "client_id": str(CLIENT_A),
                 "matter_number": "971240",  # duplicate, will 409
                 "short_title": "Doomed",
             },
@@ -87,14 +85,14 @@ class TestUpdatedAt:
         exists alongside onupdate."""
         with owner_engine.begin() as conn:
             before = conn.execute(
-                text("SELECT updated_at FROM clients WHERE id = :i"), {"i": CLIENT_A}
+                text("SELECT updated_at FROM matters WHERE id = :i"), {"i": MATTER_A}
             ).scalar()
             time.sleep(0.01)
             conn.execute(
-                text("UPDATE clients SET name = 'Renamed' WHERE id = :i"), {"i": CLIENT_A}
+                text("UPDATE matters SET short_title = 'Renamed' WHERE id = :i"), {"i": MATTER_A}
             )
             after = conn.execute(
-                text("SELECT updated_at FROM clients WHERE id = :i"), {"i": CLIENT_A}
+                text("SELECT updated_at FROM matters WHERE id = :i"), {"i": MATTER_A}
             ).scalar()
         assert after > before
 
@@ -129,22 +127,29 @@ class TestInputLimits:
             "/v1/matters",
             headers=auth_a,
             json={
-                "client_id": str(CLIENT_A),
                 "matter_number": "971298",
                 "short_title": "x" * 10_000,
             },
         )
         assert resp.status_code == 422
 
-    def test_oversized_client_name_is_rejected(self, client, auth_a):
-        resp = client.post("/v1/clients", headers=auth_a, json={"name": "x" * 10_000})
+    def test_oversized_cnr_is_rejected(self, client, auth_a):
+        resp = client.post(
+            "/v1/matters",
+            headers=auth_a,
+            json={
+                "matter_number": "971297",
+                "short_title": "Long CNR",
+                "cnr": "X" * 500,
+            },
+        )
         assert resp.status_code == 422
 
     def test_empty_title_is_rejected(self, client, auth_a):
         resp = client.post(
             "/v1/matters",
             headers=auth_a,
-            json={"client_id": str(CLIENT_A), "matter_number": "9", "short_title": ""},
+            json={"matter_number": "9", "short_title": ""},
         )
         assert resp.status_code == 422
 
@@ -274,7 +279,6 @@ class TestPaginationAndErrors:
                 "/v1/matters",
                 headers=auth_a,
                 json={
-                    "client_id": str(CLIENT_A),
                     "matter_number": f"97130{n}",
                     "short_title": f"Brief {n}",
                 },

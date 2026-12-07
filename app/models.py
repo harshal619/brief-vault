@@ -179,33 +179,18 @@ class User(SQLModel, table=True):
 
 
 # --------------------------------------------------------------------------
-# Clients & matters
+# Matters
+#
+# There is no client entity. A brief is top level — identified by its own
+# number and title, and for litigation by the parties in litigation_details.
+# Removed 7 Dec 2026; see architecture-decisions.md for what that costs.
 # --------------------------------------------------------------------------
-
-
-class Client(SQLModel, table=True):
-    __tablename__ = "clients"
-    __table_args__ = (UniqueConstraint("tenant_id", "id", name="clients_tenant_id_id_key"),)
-
-    id: UUID = _pk()
-    tenant_id: UUID = Field(
-        sa_column=Column(PGUUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
-    )
-    name: str = Field(sa_column=Column(Text, nullable=False))
-    phone: Optional[str] = Field(default=None, sa_column=Column(Text))
-    email: Optional[str] = Field(default=None, sa_column=Column(Text))
-    address: Optional[str] = Field(default=None, sa_column=Column(Text))
-    created_at: Optional[datetime] = _created()
-    updated_at: Optional[datetime] = _updated()
 
 
 class Matter(SQLModel, table=True):
     __tablename__ = "matters"
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="matters_tenant_id_id_key"),
-        ForeignKeyConstraint(
-            ["tenant_id", "client_id"], ["clients.tenant_id", "clients.id"]
-        ),
         ForeignKeyConstraint(
             ["tenant_id", "assigned_advocate_id"], ["users.tenant_id", "users.id"]
         ),
@@ -221,7 +206,6 @@ class Matter(SQLModel, table=True):
     tenant_id: UUID = Field(
         sa_column=Column(PGUUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
     )
-    client_id: UUID = Field(sa_column=Column(PGUUID(as_uuid=True), nullable=False))
     matter_type: MatterType = Field(
         default=MatterType.non_litigation,
         sa_column=_enum(

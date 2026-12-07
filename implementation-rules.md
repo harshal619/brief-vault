@@ -206,12 +206,16 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 - Structured logging with a request id on every response; one handler for
   domain errors and one that redacts everything else.
 - `/health` (liveness) and `/ready` (checks the database) are separate.
-- `/matters` and `/clients` paginate, capped at 200.
+- Collection endpoints paginate, capped at 200.
 
 | # | Gap | Severity | Status |
 |---|---|---|---|
 | 30 | No email verification on signup, so addresses are unverified and nothing limits bulk tenant creation. Gateway rate limiting plus verification is the answer; neither exists | Medium | Open |
 | 31 | Password blocklist is 10 hardcoded entries, not a breach corpus | Low | Open |
+| 34 | `matters.matter_number` is NOT NULL and two rule files say never to derive it — but nobody types a Brief No. on an eCourts import. Needs a stated exception: derived from the CNR on import, user-entered otherwise | High | Open |
+| 35 | `matters.short_title` NOT NULL and `documents.section_name` NOT NULL still block a fully fields-free workflow. Derive the title from the cause title on import; default the section to something like "Documents" | Medium | Open |
+| 36 | No aggregator chosen, no import endpoint, and the cost model has no line for API calls — which become the dominant variable cost for the case-tracking segment | High | Open |
+| 32 | **No role enforcement anywhere.** `user_role` exists in the schema and nothing checks it — `DELETE /v1/documents/{id}` is open to any authenticated user. The UI design gates document delete to admins, so the API currently promises less than the interface implies | High | Open |
 | 13 | `custom_fields` never validated against `field_definitions` | Medium | Open |
 | 14 | No token revocation or logout; 12-hour JWT | Medium | Open |
 | 15 | No CI pipeline; `ruff` is configured in pyproject.toml but has never been run | Medium | Open |
@@ -259,6 +263,14 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
   distinguishing the two would leak which firms use the product.
 
 ## 11. Documents
+
+- **There is no client entity.** A brief is top level; a storage key is
+  `tenant/matter/documents/doc/v{n}_file`. Gap 33 closed 7 Dec 2026 — the
+  `client_id NOT NULL` that blocked case-tracking users is gone.
+- **Changing the storage key shape is a pre-launch-only move.** S3 keys are
+  immutable, so a rename is a copy: after launch this needs a job that
+  copies every object and repoints every `document_versions` row, not an
+  edit to `build_storage_key`.
 
 - **Re-upload never overwrites.** It adds a `document_versions` row with its
   own storage key. No object is ever replaced, so history stays intact.

@@ -7,10 +7,41 @@ specific tension that came up during planning.
 ## Target market & positioning
 
 Solo/small-firm lawyers in India, self-serve. Wedge vs. generic cloud
-storage (Drive/Dropbox) and vs. existing tools like LIBRA: legal-specific
-organization (Client → Matter → Document), not case-tracking as the
-primary value prop — though case tracking was later added as a feature
-(see "Litigation case tracking" below), it is not the core differentiator.
+storage (Drive/Dropbox) and vs. existing tools like LIBRA: documents
+attached to the brief they belong to, alongside that brief's court record.
+
+**The wedge was restated on 7 Dec 2026**, when the client entity was
+removed. It used to read "legal-specific organization (Client → Matter →
+Document), not case-tracking as the primary value prop". Two things moved:
+the hierarchy lost a level, and case tracking stopped being a secondary
+feature. The honest sentence now is *your files and your case status in one
+place* — which is the claim the case-tracking segment responds to, and
+which the chambers segment also gets.
+
+### Removing the client entity (7 Dec 2026)
+
+- **Briefs are top level.** No `clients` table, no `client_id`. A matter is
+  identified by its own number and title, and for litigation by the parties
+  in `litigation_details`.
+- **Why:** the create path demanded a client before a brief could exist,
+  which blocked the whole case-tracking workflow — a lawyer importing a case
+  from eCourts has a cause title and no client record. `client_id NOT NULL`
+  was the single largest obstacle to the empty state being valid.
+- **A denormalised `client_name` text column was considered and rejected.**
+  It would have kept "show me everything for Acme" working through a trigram
+  index at the cost of one column. Rejected deliberately in favour of the
+  simpler model.
+- **The cost, accepted knowingly:** a non-litigation matter now has no
+  record of whose it is beyond its title. A contract lawyer with forty Acme
+  matters is relying on naming discipline and free-text search. Litigation
+  is unaffected — petitioner and respondent are structured fields.
+- **Reversing this needs a migration**, not a toggle. Adding `client_name`
+  later is cheap; reconstructing which brief belonged to which client is
+  not, because that information will never have been recorded.
+- **Storage keys changed shape** from `tenant/client/matter/...` to
+  `tenant/matter/...`. That was only safe because nothing had shipped. The
+  same change after launch would need a copy-and-repoint job over every
+  object in the bucket — S3 keys are immutable, so a rename is a copy.
 
 ## Multi-tenancy & hosting
 
@@ -56,7 +87,8 @@ primary value prop — though case tracking was later added as a feature
 - Files in S3 (ap-south-1), metadata/extracted text in Postgres — never
   store file blobs in the database.
 - Storage key structure encodes the hierarchy even though the DB does
-  the actual lookups: `tenant_x/client_y/matter_z/documents/doc_id/v{n}_{filename}`.
+  the actual lookups: `tenant_x/matter_y/documents/doc_id/v{n}_{filename}`.
+  (The client segment went with the entity on 7 Dec 2026.)
 - Every re-upload is a new `document_versions` row — never overwrite.
   Don't rely on S3's native object versioning; it's clumsy to query.
 - Access only via short-lived presigned URLs, generated after an
@@ -189,6 +221,46 @@ primary value prop — though case tracking was later added as a feature
   of core v1.
 - The sync job must be non-critical path — document management must work
   even if the aggregator has an outage.
+
+### eCourts import as an optional create path (decided 3 Dec 2026)
+
+A second kind of user surfaced in conversation and changes the weight of
+this integration: advocates who look their case up on the government
+portal, keep a record of it, watch the orders, and upload documents —
+maintaining **no fields at all**. They are a much larger population than
+the chambers the reference product was built for.
+
+- **They are not a second product. They are the empty state of this one.**
+  A matter with no Brief No., no client and no court fields is a coherent
+  matter; the lawyer fills fields later, or never. Treating them as a
+  separate product would double the surface area for one developer.
+- **Import is offered, never required.** Search by CNR or case number: if
+  the court has the case, ~14 fields and the order history come across; if
+  it does not — freshly filed matters take days to appear — the lawyer
+  enters the brief by hand, exactly as before, and adds the CNR when it
+  shows up. The not-found path must read as a normal option, not a failure.
+- **Import is a better create flow for the chambers segment too.** Nobody
+  wants to type HC No., Stamp No., parties, bench and act when a CNR
+  lookup fills them from the court's own record, more accurately than a
+  typist would. This is one build serving both.
+- **The sync stays non-critical path, but it is no longer deferrable.**
+  For this segment the aggregator is the acquisition channel as well as a
+  feature, so "choose a vendor once we have pricing" has become a
+  dependency a whole segment rests on. Reliability and SLA now matter as
+  much as price.
+- **The cost model has no line for aggregator API calls** — only storage.
+  Under this segment, API calls are the dominant variable cost and scale
+  with cases rather than gigabytes. Model it before pricing anything.
+- **Open question, not resolved by engineering:** whether this segment
+  pays. Free hearing-alert tools exist; status alone is close to a
+  commodity. The defensible claim is *case files and case status in one
+  place*. That needs ten conversations with real advocates, not more
+  design.
+- **It also puts the wedge in question.** "Documents organised by Client →
+  Matter" assumes a client. This segment may never create one. If they are
+  the volume, the product's sentence is closer to "your files attached to
+  your live case status" — which drives the landing page as much as the
+  schema.
 
 ## Observability
 

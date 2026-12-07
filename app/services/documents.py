@@ -128,7 +128,6 @@ def upload(
     checksum, size = _checksum_and_size(fileobj)
     key = build_storage_key(
         tenant_id=user.tenant_id,
-        client_id=matter.client_id,
         matter_id=matter_id,
         document_id=document.id,
         version=version_number,

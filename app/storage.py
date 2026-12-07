@@ -55,7 +55,7 @@ def sanitise_filename(name: str) -> str:
 
 
 def build_storage_key(
-    *, tenant_id: UUID, client_id: UUID, matter_id: UUID,
+    *, tenant_id: UUID, matter_id: UUID,
     document_id: UUID, version: int, filename: str,
 ) -> str:
     """The hierarchy-encoding key from architecture-decisions.md.
@@ -63,12 +63,17 @@ def build_storage_key(
     The database does the actual lookups; this layout exists so a human
     browsing the bucket can tell what they are looking at.
 
+    The client segment was removed on 7 Dec 2026 along with the entity.
+    That was only safe because nothing had shipped: every existing key
+    embeds a client id, so making this change after launch would need a
+    copy-and-repoint job across every object, not an edit here.
+
     NOTE: the filename lands in S3 access logs and CloudTrail, which means
     matter-related names leave the database boundary. Tracked as a gap —
     the documented key format is kept here rather than changed unilaterally.
     """
     return (
-        f"{tenant_id}/{client_id}/{matter_id}"
+        f"{tenant_id}/{matter_id}"
         f"/documents/{document_id}/v{version}_{sanitise_filename(filename)}"
     )
 

@@ -1,9 +1,14 @@
 # Project: Legal Document & Matter Management Platform
 
 Multi-tenant SaaS for Indian solo/small-firm lawyers. Core wedge: documents
-organized by Client → Matter, not generic folders. Litigation matters also
-get case tracking (hearings, orders) synced from a third-party eCourts
-aggregator.
+attached to the brief they belong to, alongside the court record for that
+brief — numbers, parties, hearings and daily orders synced from a
+third-party eCourts aggregator. Not generic folders, and not a hearing
+tracker with no files in it.
+
+There is no client entity: a brief is top level (removed 7 Dec 2026). An
+earlier version of this file called the wedge "documents organized by
+Client → Matter" — that is no longer what the product is.
 
 How we build — read before writing code: @implementation-rules.md
 Full rationale: @architecture-decisions.md
@@ -53,6 +58,9 @@ All three files live at the repo root so the references above resolve.
 - Deletes are soft. Set `is_deleted`/`deleted_at` and keep both the row and
   the S3 object for a ~30-day recovery window. Hard purge happens only in a
   background job, never inline with a user request.
+- A brief needs only a number and a title. Every other field is optional,
+  including every court field — a lawyer who only tracks cases and uploads
+  files must be able to create one without filling anything in.
 - `matters.custom_fields` (JSONB) is an escape hatch for one-off,
   practice-specific fields, validated against `field_definitions`. These are
   configured manually (by the founder) for now — do not build a self-service
@@ -64,6 +72,10 @@ All three files live at the repo root so the references above resolve.
   architecture doc) — lawyers migrating from it must find their filing
   structure intact, so do not trim it to tidy up the UI; group the tabs
   instead.
+- Destructive actions are role-gated even though reads are not. Deleting a
+  document requires `admin`. That is not a contradiction: it restricts a
+  write, it does not hide a row. Check the role in the service layer, never
+  only in the UI.
 - Within a firm, every user sees every matter. There is no per-matter access
   control in v1 — `assigned_advocate_id` and `matter_advocates` record who is
   working on what, and are not permission checks. Route every matter listing

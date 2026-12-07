@@ -41,7 +41,7 @@ def seed(owner_engine):
         for table in (
             "case_orders", "case_hearings", "document_versions", "documents",
             "litigation_details", "matter_advocates", "audit_log", "matters",
-            "clients", "field_definitions", "jobs", "login_attempts",
+            "field_definitions", "jobs", "login_attempts",
             "users", "tenants",
         ):
             conn.execute(text(f"DELETE FROM {table}"))
@@ -66,22 +66,10 @@ def seed(owner_engine):
         )
         conn.execute(
             text("""
-                INSERT INTO clients (id, tenant_id, name)
-                VALUES (:ca, :ta, 'Bharat Dalit Sevak Sangh'),
-                       (:cb, :tb, 'Acme Industries')
-            """),
-            {
-                "ca": UUID("a1000000-0000-0000-0000-000000000001"),
-                "cb": UUID("b1000000-0000-0000-0000-000000000001"),
-                "ta": TENANT_A, "tb": TENANT_B,
-            },
-        )
-        conn.execute(
-            text("""
-                INSERT INTO matters (id, tenant_id, client_id, matter_number,
+                INSERT INTO matters (id, tenant_id, matter_number,
                                      short_title, matter_type)
-                VALUES (:ma, :ta, :ca, '971240', 'Writ Petition - Sangh', 'litigation'),
-                       (:mb, :tb, :cb, '883311', 'Acme contract review', 'non_litigation')
+                VALUES (:ma, :ta, '971240', 'Writ Petition - Sangh', 'litigation'),
+                       (:mb, :tb, '883311', 'Acme contract review', 'non_litigation')
             """),
             {
                 "ma": UUID("a2000000-0000-0000-0000-000000000001"),
@@ -139,5 +127,3 @@ def auth_b(client):
 
 MATTER_A = UUID("a2000000-0000-0000-0000-000000000001")
 MATTER_B = UUID("b2000000-0000-0000-0000-000000000001")
-CLIENT_A = UUID("a1000000-0000-0000-0000-000000000001")
-CLIENT_B = UUID("b1000000-0000-0000-0000-000000000001")

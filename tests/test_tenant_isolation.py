@@ -5,7 +5,7 @@ application role. If any of these start failing, stop and fix it before
 anything else — a leak here is the whole product.
 """
 
-from tests.conftest import CLIENT_A, CLIENT_B, MATTER_A, MATTER_B
+from tests.conftest import MATTER_A, MATTER_B
 
 
 class TestTenantIsolation:
@@ -23,34 +23,18 @@ class TestTenantIsolation:
         resp = client.get(f"/v1/matters/{MATTER_B}", headers=auth_a)
         assert resp.status_code == 404
 
-    def test_firm_sees_only_its_own_clients(self, client, auth_a, auth_b):
-        a = client.get("/v1/clients", headers=auth_a).json()
-        b = client.get("/v1/clients", headers=auth_b).json()
-
-        assert [c["name"] for c in a] == ["Bharat Dalit Sevak Sangh"]
-        assert [c["name"] for c in b] == ["Acme Industries"]
-
-    def test_cannot_attach_a_matter_to_another_firms_client(self, client, auth_a):
-        """The composite FK on (tenant_id, client_id) is what stops this.
-        A single-column FK would have allowed it, because FK checks do not
-        respect RLS."""
-        resp = client.post(
-            "/v1/matters",
-            headers=auth_a,
-            json={
-                "client_id": str(CLIENT_B),
-                "matter_number": "999001",
-                "short_title": "Cross-tenant attempt",
-            },
-        )
-        assert resp.status_code == 400
+    # Composite-FK coverage used to live here, as "cannot attach a matter to
+    # another firm's client". With clients gone, the equivalent is
+    # documents -> matters, and that cannot be reached over HTTP at all:
+    # RLS hides the other tenant's matter first, so the endpoint 404s from
+    # the policy and never exercises the constraint. It is tested directly
+    # against the database in test_schema_constraints.py instead.
 
     def test_new_matter_is_visible_to_its_own_firm_only(self, client, auth_a, auth_b):
         created = client.post(
             "/v1/matters",
             headers=auth_a,
             json={
-                "client_id": str(CLIENT_A),
                 "matter_number": "971241",
                 "short_title": "Second brief",
             },
@@ -101,7 +85,6 @@ class TestMatterNumber:
         """Brief No. is typed in by the user, so a collision is ordinary
         form validation."""
         body = {
-            "client_id": str(CLIENT_A),
             "matter_number": "971240",  # already seeded
             "short_title": "Duplicate",
         }
@@ -116,7 +99,6 @@ class TestMatterNumber:
             "/v1/matters",
             headers=auth_b,
             json={
-                "client_id": str(CLIENT_B),
                 "matter_number": "971240",
                 "short_title": "Same number, different firm",
             },

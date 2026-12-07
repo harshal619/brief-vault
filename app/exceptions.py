@@ -61,10 +61,6 @@ class NotFound(DomainError):
     message = "Not found"
 
 
-class ClientNotFound(NotFound):
-    message = "Client not found"
-
-
 class MatterNotFound(NotFound):
     # Also raised for another tenant's matter. A 403 would confirm the row
     # exists, turning the endpoint into an oracle for other firms' briefs.
@@ -75,11 +71,6 @@ class DocumentNotFound(NotFound):
     # Covers another tenant's document, a soft-deleted one, and one that
     # never existed. Indistinguishable from outside, on purpose.
     message = "Document not found"
-
-
-class UnknownClient(DomainError):
-    status_code = 400
-    message = "Unknown client"
 
 
 class DuplicateMatterNumber(DomainError):
