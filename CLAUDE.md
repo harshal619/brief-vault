@@ -63,8 +63,15 @@ All three files live at the repo root so the references above resolve.
   files must be able to create one without filling anything in.
 - `matters.custom_fields` (JSONB) is an escape hatch for one-off,
   practice-specific fields, validated against `field_definitions`. These are
-  configured manually (by the founder) for now — do not build a self-service
-  field-definition UI yet; that's a deferred, validated-later feature.
+  configured by the founder with `python -m app.admin fields add` — do not
+  build a self-service field-definition UI yet; that's a deferred,
+  validated-later feature.
+- Platform administration is a CLI, never API routes. Anything that reads
+  across tenants would need a path bypassing tenant context behind
+  application logic, which is the one thing RLS exists not to trust. Scope
+  every query in it with an explicit `tenant_id` predicate: a superuser
+  owner bypasses RLS entirely, so the predicate is the scope and the
+  context is only the backstop.
 - `documents.section_name` is a plain text tag, not a foreign key to a
   separate entity. Default section lists per matter_type live in
   application code as `DEFAULT_SECTIONS`, not the database. Litigation

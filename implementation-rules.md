@@ -263,7 +263,28 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
   is unique portal-wide, so "taken" can mean "taken at another firm";
   distinguishing the two would leak which firms use the product.
 
-## 11. Case import
+## 11. Platform administration
+
+- **The founder's tools are a CLI (`python -m app.admin`), not API routes.**
+  A platform admin reads across tenants, and over HTTP that means a path
+  bypassing tenant context behind a JWT claim — behind application logic,
+  which is what RLS exists so as not to trust. A CLI has no network surface
+  and no auth to get wrong.
+- **Scope every tenant-scoped query with an explicit `tenant_id` predicate,
+  not with RLS.** `FORCE ROW LEVEL SECURITY` binds a non-superuser owner,
+  which is production (`lawit_owner` on RDS). It does **not** bind a
+  superuser, which is what a local cluster usually runs as. A tool leaning
+  on RLS alone is correctly scoped in production and platform-wide in
+  development — and `fields remove` would have deleted from every firm.
+  Set the context anyway: it is the backstop, the predicate is the scope.
+- **Refuse an ambiguous tenant rather than guessing.** `_resolve` exits if
+  a fragment matches two firms; picking one silently edits the wrong
+  firm's configuration.
+- **Say what a command does not do.** Disabling a user blocks the next
+  sign-in and does not revoke a token they already hold — the CLI prints
+  that, because it is the only moment an operator would notice.
+
+## 12. Case import
 
 - **Import is optional, and every failure path must prove it.** Not found,
   aggregator down, already imported — in each case the lawyer must still be
@@ -309,7 +330,7 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
   court, and at ~₹40/tenant/month an aggregator is cheaper than a fortnight
   of scraper upkeep.
 
-## 12. Documents
+## 13. Documents
 
 - **There is no client entity.** A brief is top level; a storage key is
   `tenant/matter/documents/doc/v{n}_file`. Gap 33 closed 7 Dec 2026 — the
