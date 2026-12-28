@@ -262,6 +262,93 @@ the chambers the reference product was built for.
   your live case status" — which drives the landing page as much as the
   schema.
 
+### Aggregator pricing, and how often we poll (researched 28 Dec 2026)
+
+**Only eCourtsIndia publishes prices.** Vakeel360, Surepass, Attestr,
+LegalKart and LegitQuest are all quote-on-request, which for a solo founder
+means a sales call before you can even cost the thing.
+
+eCourtsIndia, per request, INR, charged on success only, **+18% GST**:
+
+| Endpoint | Base (Enterprise) | PAYG (3×) |
+|---|---|---|
+| Case refresh | 0.05 | 0.15 |
+| Case detail | 0.50 | 1.50 |
+| Case search | 0.20 | 0.60 |
+| Order PDF | 1.25 | 3.75 |
+| Cause list search | 1.00 | 3.00 |
+
+Plans: prepaid PAYG from ₹1,000, or Enterprise Monthly ₹10,000 + GST for
+10,000 credits at base rate (no rollover). **₹200 free credits on signup, no
+card.** Coverage claimed: Supreme Court, 25 High Courts with benches, 600+
+district courts, NCLT/CAT/consumer forums. Polling only — no webhooks
+documented. Rate limit up to 50,000/day. A 99.9% SLA is mentioned but not
+tied to a plan or backed by credits.
+
+One unverified figure worth checking directly: a comparison blog puts
+Vakeel360 at ₹2,000 setup plus **₹2–5 per call**, which would be 40–100×
+eCourtsIndia's refresh rate and disqualifying on its own.
+
+**Decision: refresh when the brief is opened, not on a nightly poll.**
+Throttled to at most once per case per day. The point is that cost then
+scales with *engagement* rather than *inventory* — a lawyer with 80 active
+matters opens five to ten of them on a working day.
+
+| Model | Calls/tenant/month | Cost (base) |
+|---|---|---|
+| Nightly poll, all 80 cases | 2,400 | ₹120 – ₹1,320 |
+| **Refresh on open (~10/day)** | **~300** | **₹15 – ₹165** |
+| Import once, never refresh | ~80 once | ₹40 one-time |
+
+- **Import-once was rejected.** Indian court dates move constantly;
+  adjournments are the norm. A snapshot goes stale within weeks, and a
+  confidently-wrong hearing date on the brief overview is worse than no
+  date at all.
+- **The range inside each row is one unanswered question**, and it moves
+  cost by 10×: does `Case Refresh` (₹0.05) return the data, or only trigger
+  a re-scrape that then needs a `Case Detail` (₹0.50)? Neither of the
+  vendor's pages says. **The ₹200 free credits settle it in an afternoon** —
+  do that before any sales conversation.
+- **"Synced N hours ago" stops being decoration** under this model. It is
+  the honest statement of how current the data is, and the UI already has
+  the line.
+- **Notifications are the one thing this cannot do.** "Tomorrow's hearing
+  was adjourned" needs knowing before the lawyer looks. We have no
+  notification system in v1, so that cost is not carried yet — and when it
+  is built it needs nightly polling only for cases with a hearing in the
+  next few days, not all 80.
+
+### Why we are not calling the courts directly
+
+- **Official access exists and is not open to us.** NJDG publishes an Open
+  API, but access is limited to Central and State Government users with
+  departmental IDs and access keys — 19 central and 55 state users.
+  Anything beyond the public portal goes through a written application to
+  the e-Committee, or to the relevant High Court for one state's data.
+  Worth applying for; not a path to a product next month.
+- **A High Court portal was found serving CNR lookups over a plain POST
+  form with no captcha.** It is not an API. The form carries `_token`
+  (Laravel's CSRF token) and `form_secret`, both per-session nonces whose
+  only purpose is to ensure the request came from a browser that just
+  loaded the page. No captcha means they chose a cheaper lock, not that the
+  door is open.
+- **Not pursued, for three reasons, in order of weight:**
+  1. Harvesting and replaying those tokens defeats a technical access
+     control on a government system. That is the Section 43/66 IT Act
+     question this document already deferred to a real legal opinion.
+     Finding the lock cheap does not answer it.
+  2. It covered **one court**. 25+ High Courts and 700+ district courts
+     each have their own site, form, token scheme and HTML, breaking
+     independently — exactly the maintenance burden already identified.
+  3. **It does not even save money.** At ~₹40/tenant/month, 100 tenants is
+     roughly ₹50,000/year. A fortnight of scraper upkeep costs more than
+     that, and it recurs. What an aggregator sells is maintenance and legal
+     exposure; the data itself is public.
+
+**Status: no vendor signed.** The import path is built and gated off (see
+the rules file). Next steps are commercial, not engineering: spend the free
+credits to answer the refresh question, and apply to the e-Committee.
+
 ## Observability
 
 - **GlitchTip** (self-hosted, Sentry-SDK-compatible) for error tracking,

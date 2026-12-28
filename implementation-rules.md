@@ -214,8 +214,8 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 | 31 | Password blocklist is 10 hardcoded entries, not a breach corpus | Low | Open |
 | 34 | `matters.matter_number` is NOT NULL and two rule files say never to derive it — but nobody types a Brief No. on an eCourts import. Needs a stated exception: derived from the CNR on import, user-entered otherwise | High | Open |
 | 35 | `matters.short_title` NOT NULL and `documents.section_name` NOT NULL still block a fully fields-free workflow. Derive the title from the cause title on import; default the section to something like "Documents" | Medium | Open |
-| 36 | **No aggregator chosen.** The import path is built and runs on a fixture provider; `AggregatorLookup._to_record` is a provisional mapping that must be rewritten against the chosen vendor's real response. The cost model still has no line for API calls, which become the dominant variable cost for the case-tracking segment | High | Open |
-| 37 | The sync job is enqueued once on import and never rescheduled — there is no recurring poll, so hearings go stale until something inserts another job | Medium | Open |
+| 36 | **No aggregator signed.** Pricing researched (see architecture doc) and eCourtsIndia is the recommendation, but nothing is contracted. The import routes are gated off, so this blocks a feature rather than breaking one. `AggregatorLookup`'s endpoint path, auth scheme and response mapping are all guesses against a real API nobody has read | Medium | Open |
+| 38 | **One question moves API cost by 10×**, unanswered: does `Case Refresh` return case data, or only trigger a re-scrape needing a `Case Detail`? ₹200 of free signup credits settle it. Do this before any sales conversation | Medium | Open |
 | 32 | **No role enforcement anywhere.** `user_role` exists in the schema and nothing checks it — `DELETE /v1/documents/{id}` is open to any authenticated user. The UI design gates document delete to admins, so the API currently promises less than the interface implies | High | Open |
 | 13 | `custom_fields` never validated against `field_definitions` | Medium | Open |
 | 14 | No token revocation or logout; 12-hour JWT | Medium | Open |
@@ -290,6 +290,24 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
   repeatedly; a plain INSERT would duplicate the whole history every poll.
 - **Sync touches only `case_hearings` and `case_orders`** — the court's
   record. It never overwrites a field the lawyer has typed.
+- **Refresh when the brief is opened, never on a nightly poll of
+  everything.** Throttled to at most once per case per day. Cost then
+  scales with engagement rather than inventory: ~300 calls per tenant per
+  month instead of 2,400, roughly ₹15–165 against ₹120–1,320. The sync job
+  being enqueued once at import and not rescheduled is therefore the
+  intended design, not a missing scheduler — it was briefly logged as gap
+  37 and that was wrong. Reasoning and figures in architecture-decisions.md.
+- **The import routes are gated off** unless `AGGREGATOR_BASE_URL` and
+  `AGGREGATOR_API_KEY` are both set, returning 404. Without them the lookup
+  falls back to a fixture, and a fixture that creates real-looking briefs
+  with invented parties and hearing dates has no business being reachable
+  in a legal product. Briefs are added by hand until a vendor is signed.
+- **Do not write a scraper against a court portal.** A High Court form was
+  found serving CNR lookups with no captcha; its `_token` and `form_secret`
+  fields are the anti-automation control, and replaying them is the IT Act
+  question the architecture doc defers to a lawyer. It also covers one
+  court, and at ~₹40/tenant/month an aggregator is cheaper than a fortnight
+  of scraper upkeep.
 
 ## 12. Documents
 
