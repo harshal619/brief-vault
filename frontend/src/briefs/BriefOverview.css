@@ -1,0 +1,225 @@
+.overview {
+  padding: var(--s-5) var(--s-5) var(--s-6);
+}
+
+.pad {
+  padding: var(--s-5);
+}
+.muted {
+  color: var(--text-muted);
+}
+
+.overview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: var(--s-4);
+}
+.overview__head h1 {
+  flex: 1 1 auto;
+  font-size: var(--t-xl);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+}
+.overview__head .muted {
+  font-size: var(--t-base);
+}
+
+/* Orientation band: fixed-ish height so documents keep the room below.
+   An equal split would give the wedge of the product half the screen. */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  margin-bottom: var(--s-4);
+}
+
+.panel {
+  flex: 1 1 360px;
+  min-width: 290px;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-4) 10px;
+}
+.panel__head h2 {
+  flex: 1;
+}
+
+.panel__body {
+  flex: 1;
+  padding: 0 var(--s-4) var(--s-3);
+}
+.panel__body--empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--t-base);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.panel__foot {
+  padding: 9px var(--s-4);
+  border-top: 1px solid var(--divider);
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px var(--s-4);
+}
+.fields dt {
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+.fields dd {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fields__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: capitalize;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+/* Documents -------------------------------------------------------- */
+
+.docs__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: var(--s-4) var(--s-4) var(--s-3);
+  border-bottom: 1px solid var(--divider);
+}
+.docs__head h2 {
+  flex: 0 0 auto;
+}
+
+.docs__filters {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Chips for the few sections in daily use, a dropdown for the tail:
+   one click for the common case, two for the rest, nothing hidden
+   behind a horizontal scrollbar. */
+.seg {
+  flex: 0 0 auto;
+  height: 30px;
+  width: auto;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg:hover {
+  border-color: var(--border-strong);
+}
+.seg--on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.seg--select {
+  max-width: 190px;
+}
+
+.docs__add {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 var(--s-3);
+  font-size: var(--t-sm);
+}
+
+.docs__list {
+  padding: var(--s-2);
+}
+
+.doc {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 9px 10px;
+  border-radius: 9px;
+}
+.doc:hover {
+  background: var(--bg);
+}
+
+.doc__icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--divider);
+  color: var(--text-secondary);
+}
+
+.doc__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.doc__name {
+  display: block;
+  font-size: var(--t-base);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc__meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+
+/* Download, not select-then-download: the commonest action is one click
+   from the row. */
+.doc__action {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+}
+.doc__action:hover {
+  background: var(--surface);
+  color: var(--accent);
+}

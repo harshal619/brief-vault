@@ -1,0 +1,74 @@
+.signin {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 100%;
+  padding: 72px var(--s-5) var(--s-8);
+}
+
+.signin__card {
+  width: 100%;
+  max-width: 400px;
+  padding: var(--s-6);
+}
+
+.signin__title {
+  margin-top: var(--s-5);
+  font-size: var(--t-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.signin__sub {
+  margin-top: var(--s-1);
+  font-size: var(--t-base);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.signin__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  margin-top: var(--s-5);
+}
+
+.signin__form .btn {
+  height: 40px;
+  margin-top: var(--s-1);
+}
+
+.signin__hint {
+  margin-top: var(--s-2);
+  font-size: var(--t-sm);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.signin__hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  background: var(--divider);
+  padding: 1px 4px;
+  border-radius: var(--r-sm);
+}
+
+.signin__switch {
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--divider);
+  font-size: var(--t-base);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.linkish {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 500;
+}
+.linkish:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}

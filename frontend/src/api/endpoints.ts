@@ -1,0 +1,80 @@
+import { api } from "./client";
+import type {
+  Document,
+  DocumentVersion,
+  Matter,
+  MatterCreate,
+  RegisterResponse,
+  SearchHit,
+  TokenResponse,
+} from "./types";
+
+export const auth = {
+  login: (email: string, password: string) =>
+    api<TokenResponse>("/v1/auth/login", { body: { email, password } }),
+
+  register: (body: {
+    firm_name: string;
+    full_name: string;
+    email: string;
+    password: string;
+  }) => api<RegisterResponse>("/v1/auth/register", { body }),
+};
+
+export const matters = {
+  list: (limit = 50, offset = 0) =>
+    api<Matter[]>(`/v1/matters?limit=${limit}&offset=${offset}`),
+
+  get: (id: string) => api<Matter>(`/v1/matters/${id}`),
+
+  create: (body: MatterCreate) => api<Matter>("/v1/matters", { body }),
+
+  /** Default sections for the type, plus any custom ones already used on
+   *  this brief — the backend unions them, so a category a lawyer typed in
+   *  never disappears. */
+  sections: (id: string) => api<string[]>(`/v1/matters/${id}/sections`),
+};
+
+export const documents = {
+  list: (matterId: string, section?: string, limit = 50) => {
+    const q = new URLSearchParams({ matter_id: matterId, limit: String(limit) });
+    if (section) q.set("section_name", section);
+    return api<Document[]>(`/v1/documents?${q}`);
+  },
+
+  get: (id: string) => api<Document>(`/v1/documents/${id}`),
+
+  versions: (id: string) => api<DocumentVersion[]>(`/v1/documents/${id}/versions`),
+
+  /** Mints a short-lived presigned URL after the permission check. The URL
+   *  is usable until it expires, so it is fetched when the user asks for
+   *  it, never eagerly for a whole list. */
+  downloadUrl: (id: string, version?: number) =>
+    api<{ url: string }>(
+      `/v1/documents/${id}/download${version ? `?version=${version}` : ""}`,
+    ),
+
+  upload: (args: {
+    matterId: string;
+    sectionName: string;
+    file: File;
+    documentId?: string;
+  }) => {
+    const form = new FormData();
+    form.set("matter_id", args.matterId);
+    form.set("section_name", args.sectionName);
+    form.set("file", args.file);
+    // Supplying this adds a VERSION to an existing document rather than
+    // creating a second one. Re-upload never overwrites.
+    if (args.documentId) form.set("document_id", args.documentId);
+    return api<Document>("/v1/documents", { form });
+  },
+
+  remove: (id: string) => api<void>(`/v1/documents/${id}`, { method: "DELETE" }),
+
+  search: (q: string, matterId?: string) => {
+    const p = new URLSearchParams({ q });
+    if (matterId) p.set("matter_id", matterId);
+    return api<SearchHit[]>(`/v1/documents/search?${p}`);
+  },
+};

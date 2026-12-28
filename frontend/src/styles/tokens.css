@@ -1,0 +1,66 @@
+/* The palette and scale from the design canvas, in one place.
+   Every colour used anywhere in the app is named here — if a hex appears
+   in a component file, it is a mistake. */
+
+:root {
+  /* Surfaces */
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-sunken: #f7f8fa;
+  --border: #e3e7ed;
+  --border-strong: #dde1e9;
+  --divider: #f2f4f7;
+
+  /* Text. Every value here clears 4.5:1 on --surface; do not add a
+     lighter grey for small text, however good it looks. */
+  --text: #15181e;
+  --text-secondary: #596070;
+  --text-muted: #6b7280;
+
+  /* One accent, used sparingly */
+  --accent: #2b50d8;
+  --accent-hover: #1e3ba8;
+  --accent-soft: #edf1fd;
+  --accent-border: #c9d4f5;
+
+  /* Status. Each pairs with a label or an icon — never colour alone,
+     and each differs in lightness as well as hue. */
+  --ok: #0b6b4f;
+  --ok-soft: #e6f4ee;
+  --warn: #8a4b0a;
+  --warn-soft: #fdf3e7;
+  --danger: #b3261e;
+  --danger-soft: #fdecea;
+
+  /* Radii */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+  --r-pill: 999px;
+
+  /* Spacing */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* Type */
+  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --t-xs: 11.5px;
+  --t-sm: 12.5px;
+  --t-base: 13.5px;
+  --t-md: 15px;
+  --t-lg: 17px;
+  --t-xl: 21px;
+
+  /* Layout */
+  --sidebar-w: 260px;
+  --topbar-h: 61px;
+
+  --shadow-menu: 0 12px 32px rgba(16, 24, 40, 0.14);
+  --shadow-modal: 0 24px 60px rgba(16, 24, 40, 0.18);
+}
