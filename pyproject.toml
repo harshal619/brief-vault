@@ -1,3 +1,14 @@
+[build-system]
+# Without this, `pip install -e .` cannot build the project at all — and
+# that is the command the README tells a new developer to run.
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+# `frontend` and `tests` are not importable packages; without this,
+# auto-discovery sees several top-level candidates and refuses to guess.
+include = ["app*"]
+
 [project]
 name = "lawit"
 version = "0.1.0"
