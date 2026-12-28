@@ -6,7 +6,7 @@ from uuid import UUID
 
 from sqlmodel import Session, select
 
-from app.models import Document, DocumentVersion, Job
+from app.models import Document, DocumentVersion, Job, Matter
 from app.services import extraction
 from app.storage import Storage, get_storage
 
@@ -71,9 +71,29 @@ def purge_deleted(session: Session, job: Job, storage: Storage) -> None:
         logger.info("purged_documents count=%s", len(docs))
 
 
+def sync_case_status(session: Session, job: Job, storage: Storage) -> None:
+    """Refresh one matter's hearings and orders from the court record.
+
+    Non-critical path, and this is where that is enforced: a failure here
+    retries and eventually gives up, and nothing about documents, search or
+    upload depends on it having run.
+    """
+    from app.services import import_case
+    from app.services.casetracking import get_case_lookup
+
+    matter_id = UUID(job.payload["matter_id"])
+    matter = session.get(Matter, matter_id)
+    if matter is None or not matter.cnr:
+        logger.info("sync_skipped matter_id=%s", matter_id)
+        return
+    rows = import_case.resync(session, get_case_lookup(), matter)
+    logger.info("sync_done matter_id=%s rows=%s", matter_id, rows)
+
+
 _HANDLERS = {
     "extract_text": extract_text,
     "purge_deleted": purge_deleted,
+    "sync_case_status": sync_case_status,
 }
 
 

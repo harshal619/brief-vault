@@ -214,7 +214,8 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 | 31 | Password blocklist is 10 hardcoded entries, not a breach corpus | Low | Open |
 | 34 | `matters.matter_number` is NOT NULL and two rule files say never to derive it — but nobody types a Brief No. on an eCourts import. Needs a stated exception: derived from the CNR on import, user-entered otherwise | High | Open |
 | 35 | `matters.short_title` NOT NULL and `documents.section_name` NOT NULL still block a fully fields-free workflow. Derive the title from the cause title on import; default the section to something like "Documents" | Medium | Open |
-| 36 | No aggregator chosen, no import endpoint, and the cost model has no line for API calls — which become the dominant variable cost for the case-tracking segment | High | Open |
+| 36 | **No aggregator chosen.** The import path is built and runs on a fixture provider; `AggregatorLookup._to_record` is a provisional mapping that must be rewritten against the chosen vendor's real response. The cost model still has no line for API calls, which become the dominant variable cost for the case-tracking segment | High | Open |
+| 37 | The sync job is enqueued once on import and never rescheduled — there is no recurring poll, so hearings go stale until something inserts another job | Medium | Open |
 | 32 | **No role enforcement anywhere.** `user_role` exists in the schema and nothing checks it — `DELETE /v1/documents/{id}` is open to any authenticated user. The UI design gates document delete to admins, so the API currently promises less than the interface implies | High | Open |
 | 13 | `custom_fields` never validated against `field_definitions` | Medium | Open |
 | 14 | No token revocation or logout; 12-hour JWT | Medium | Open |
@@ -262,7 +263,35 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
   is unique portal-wide, so "taken" can mean "taken at another firm";
   distinguishing the two would leak which firms use the product.
 
-## 11. Documents
+## 11. Case import
+
+- **Import is optional, and every failure path must prove it.** Not found,
+  aggregator down, already imported — in each case the lawyer must still be
+  able to enter the brief by hand and keep using documents. There are tests
+  for exactly that; do not let them rot.
+- **"Not found" is a normal branch, not an error.** Freshly filed matters
+  take days to reach the portal. The message says so and points at manual
+  entry rather than implying the user mistyped.
+- **Preview writes nothing.** Lookup and create are separate calls because
+  a lookup that silently created a brief would be surprising and awkward to
+  undo — and because every lookup costs a paid API call.
+- **`matter_number` on import is the COURT's case number**, e.g.
+  `WRITPETITION/12950/2026`. This is not a breach of "never derive
+  matter_number": that rule forbids generating a sequence of our own, and
+  this is an identifier the court already assigned. The lawyer can replace
+  it with their firm's Brief No.
+- **Every provider response is third-party data.** Clean and bound every
+  field before it reaches a TEXT column, and cap list lengths.
+- **Never surface an aggregator's error text.** It can carry the endpoint
+  and the API key. Log the type, return our own message.
+- **The lookup call has a hard timeout.** It sits inside a user request; an
+  aggregator that hangs must become a fast error, not a held worker thread.
+- **Re-sync upserts on `external_id`.** The job runs against the same case
+  repeatedly; a plain INSERT would duplicate the whole history every poll.
+- **Sync touches only `case_hearings` and `case_orders`** — the court's
+  record. It never overwrites a field the lawyer has typed.
+
+## 12. Documents
 
 - **There is no client entity.** A brief is top level; a storage key is
   `tenant/matter/documents/doc/v{n}_file`. Gap 33 closed 7 Dec 2026 — the

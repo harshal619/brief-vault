@@ -15,9 +15,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session, select
 
 from app.db import tenant_session
+from app.services.casetracking import CaseLookup, get_case_lookup
 from app.storage import Storage, get_storage
 from app.models import User
-from app.exceptions import NotAuthenticated
+from app.config import get_settings
+from app.exceptions import ImportDisabled, NotAuthenticated
 from app.security import decode_access_token
 
 bearer = HTTPBearer(auto_error=False)
@@ -72,3 +74,21 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 StorageDep = Annotated[Storage, Depends(get_storage)]
+
+CaseLookupDep = Annotated[CaseLookup, Depends(get_case_lookup)]
+
+
+def require_import_enabled() -> None:
+    """The import routes exist only when an aggregator is really configured.
+
+    Without one, get_case_lookup falls back to FixtureLookup — and a fixture
+    that creates real-looking briefs with invented parties and hearing dates
+    is the wrong thing to have switched on in a legal product. Set
+    AGGREGATOR_BASE_URL and AGGREGATOR_API_KEY to turn these back on.
+    """
+    settings = get_settings()
+    if not (settings.aggregator_base_url and settings.aggregator_api_key):
+        raise ImportDisabled
+
+
+ImportEnabled = Annotated[None, Depends(require_import_enabled)]

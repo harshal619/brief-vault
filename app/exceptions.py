@@ -56,6 +56,44 @@ class EmailAlreadyRegistered(DomainError):
     message = "That email address cannot be registered"
 
 
+class ImportDisabled(DomainError):
+    # 404 rather than 503: with no aggregator configured the feature does
+    # not exist for this deployment, it is not temporarily down.
+    status_code = 404
+    message = "Importing from eCourts is not available"
+
+
+class CaseNotFound(DomainError):
+    status_code = 404
+    # NOT an error in the usual sense. A matter filed days ago has not
+    # reached the portal yet; the lawyer enters it by hand instead, and the
+    # message says so rather than implying they got something wrong.
+    message = (
+        "No case matched that number. Freshly filed matters take a few days "
+        "to appear on eCourts — you can enter the brief yourself and add the "
+        "CNR later."
+    )
+
+
+class LookupUnavailable(DomainError):
+    status_code = 503
+    # The aggregator is down or slow. Import is optional, so this must never
+    # look like the product is broken.
+    message = (
+        "Could not reach eCourts just now. Try again, or enter the brief "
+        "yourself — nothing else is affected."
+    )
+
+
+class MatterAlreadyImported(DomainError):
+    status_code = 409
+    message = "That case is already a brief here"
+
+    def __init__(self, matter_id=None):
+        self.matter_id = matter_id
+        super().__init__()
+
+
 class NotFound(DomainError):
     status_code = 404
     message = "Not found"

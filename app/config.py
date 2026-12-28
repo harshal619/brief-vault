@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     # The ceiling is bcrypt's, not a choice.
     password_min_length: int = 10
 
+    # eCourts aggregator. No vendor chosen yet (gap 36) — with these unset
+    # the fixture provider is used, so dev and tests never make a paid call.
+    aggregator_base_url: str = ""
+    aggregator_api_key: str = ""
+    # Hard timeout: this call sits inside a user request, so a hanging
+    # aggregator must become a fast error, not a held worker thread.
+    aggregator_timeout_seconds: float = 8.0
+
     # Storage. With no bucket configured we fall back to the local backend,
     # which is what dev and tests use.
     s3_bucket: str = ""
