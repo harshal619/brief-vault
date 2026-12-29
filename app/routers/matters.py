@@ -112,9 +112,13 @@ def create_from_import(
 
 @router.get("", response_model=list[MatterRead])
 def list_matters(
-    session: DbSession, user: CurrentUser, limit: Limit = 50, offset: Offset = 0
+    session: DbSession,
+    user: CurrentUser,
+    q: Optional[str] = Query(default=None, min_length=1, max_length=200),
+    limit: Limit = 50,
+    offset: Offset = 0,
 ):
-    return service.list_matters(session, user, limit=limit, offset=offset)
+    return service.list_matters(session, user, q=q, limit=limit, offset=offset)
 
 
 @router.post("", response_model=MatterDetail, status_code=status.HTTP_201_CREATED)

@@ -27,8 +27,16 @@ export const auth = {
 };
 
 export const matters = {
-  list: (limit = 50, offset = 0) =>
-    api<Matter[]>(`/v1/matters?limit=${limit}&offset=${offset}`),
+  list: (opts: { q?: string; limit?: number; offset?: number } = {}) => {
+    const p = new URLSearchParams({
+      limit: String(opts.limit ?? 50),
+      offset: String(opts.offset ?? 0),
+    });
+    // Substring match on the title or the Brief No. — lawyers search by
+    // fragments, which is what the trigram index is there for.
+    if (opts.q) p.set("q", opts.q);
+    return api<Matter[]>(`/v1/matters?${p}`);
+  },
 
   get: (id: string) => api<MatterDetail>(`/v1/matters/${id}`),
 

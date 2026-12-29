@@ -1,0 +1,110 @@
+.palette__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(16, 24, 40, 0.3);
+  display: flex;
+  justify-content: center;
+  /* flex-start, not the default stretch: otherwise the panel fills the
+     whole scrim and leaves dead space under the footer. */
+  align-items: flex-start;
+  /* Sits high rather than centred: the list grows downward and the input
+     stays where the eye already is. */
+  padding-top: 12vh;
+}
+
+.palette {
+  width: min(640px, calc(100vw - var(--s-6)));
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+
+.palette__input {
+  padding: var(--s-4) var(--s-5);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  font: inherit;
+  font-size: var(--t-md);
+  color: var(--text);
+}
+.palette__input:focus {
+  outline: none;
+}
+
+.palette__results {
+  overflow-y: auto;
+  padding: var(--s-2);
+  min-height: 72px;
+}
+.palette__hint {
+  margin: 0;
+  padding: var(--s-4) var(--s-3);
+  font-size: var(--t-sm);
+  color: var(--text-muted);
+}
+
+.palette__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.palette__item--on {
+  background: var(--accent-soft);
+}
+.palette__kind {
+  flex: 0 0 68px;
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.palette__text {
+  min-width: 0;
+  flex: 1;
+}
+.palette__title {
+  display: block;
+  font-size: var(--t-base);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette__meta {
+  display: block;
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+
+.palette__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-5);
+  border-top: 1px solid var(--border);
+  background: var(--surface-sunken);
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+.palette__foot kbd {
+  font: 500 11px var(--font);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  margin-right: 2px;
+}

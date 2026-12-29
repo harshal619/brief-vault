@@ -1,9 +1,18 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { matters as mattersApi } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { Wordmark } from "./Wordmark";
+import { CommandPalette } from "./CommandPalette";
 import "./Shell.css";
+
+/** ⌘ on a Mac, Ctrl everywhere else. Showing the wrong one is a small
+ *  thing that makes an app feel like it was built for someone else. */
+const shortcut =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
+    ? "\u2318K"
+    : "Ctrl K";
 
 /** Relative time, in the words a lawyer would use. */
 function when(iso: string | null): string {
@@ -21,13 +30,26 @@ function when(iso: string | null): string {
 
 export function Shell() {
   const { signOut } = useAuth();
-  const navigate = useNavigate();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Bound at the window, so search is one keystroke from anywhere in the
+  // app rather than only from the top bar.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Flat, most recently opened first. There is no client entity to nest
   // under, so search carries more of the navigation than it would in a tree.
   const briefs = useQuery({
     queryKey: ["matters"],
-    queryFn: () => mattersApi.list(50),
+    queryFn: () => mattersApi.list({ limit: 50 }),
   });
 
   return (
@@ -37,7 +59,7 @@ export function Shell() {
         <button
           type="button"
           className="topbar__search"
-          onClick={() => navigate("/search")}
+          onClick={() => setPaletteOpen(true)}
         >
           <svg
             width="15"
@@ -53,7 +75,7 @@ export function Shell() {
             <path d="m20 20-3.5-3.5" />
           </svg>
           <span>Search briefs and documents…</span>
-          <kbd>⌘K</kbd>
+          <kbd>{shortcut}</kbd>
         </button>
         <button type="button" className="btn btn--secondary" onClick={signOut}>
           Sign out
@@ -136,3 +158,5 @@ export function Shell() {
     </div>
   );
 }
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

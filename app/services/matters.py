@@ -7,7 +7,7 @@ from uuid import UUID
 
 from psycopg import errors as pg_errors
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, select, col
 
 from app.constants import sections_for
 from app.exceptions import DuplicateMatterNumber, MatterNotFound
@@ -26,9 +26,28 @@ def _visible(user: User):
 
 
 def list_matters(
-    session: Session, user: User, *, limit: int = 50, offset: int = 0
+    session: Session, user: User, *, q: str | None = None, limit: int = 50, offset: int = 0
 ) -> list[Matter]:
-    stmt = _visible(user).order_by(Matter.created_at.desc()).limit(limit).offset(offset)
+    """The one listing helper. Every matter list goes through here so that
+    a per-matter filter, if one is ever introduced, lands in a single place.
+
+    `q` matches the title or the Brief No. by substring, because lawyers
+    search by fragments ("WP 1234"). That is what the trigram index on
+    short_title is for; ILIKE with a leading wildcard uses it.
+    """
+    stmt = _visible(user)
+    if q:
+        # % and _ are ILIKE metacharacters. Interpolated raw, a user who
+        # types "%" matches every brief in the firm and the search box
+        # becomes a listing of everything. Escape them, and the escape
+        # character itself, first.
+        safe = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{safe}%"
+        stmt = stmt.where(
+            col(Matter.short_title).ilike(like, escape="\\")
+            | col(Matter.matter_number).ilike(like, escape="\\")
+        )
+    stmt = stmt.order_by(Matter.created_at.desc()).limit(limit).offset(offset)
     return list(session.exec(stmt).all())
 
 

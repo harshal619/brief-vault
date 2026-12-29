@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { matters as mattersApi } from "../api/endpoints";
 
 export function Home() {
-  const briefs = useQuery({ queryKey: ["matters"], queryFn: () => mattersApi.list(50) });
+  const briefs = useQuery({ queryKey: ["matters"], queryFn: () => mattersApi.list({ limit: 50 }) });
 
   const today = new Date().toLocaleDateString("en-IN", {
     weekday: "long",
