@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import { documents as docsApi, matters as mattersApi } from "../api/endpoints";
 import type { Document } from "../api/types";
 import "./BriefOverview.css";
 
 const ALL = "__all__";
+// How many sections get their own chip before the rest fold into the
+// dropdown. Three, not four: the header carries two actions as well, and
+// a fourth chip pushed them onto a second line.
+const QUICK = 3;
 
 function bytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -16,7 +20,6 @@ function bytes(n: number): string {
 
 export function BriefOverview() {
   const { id = "" } = useParams();
-  const qc = useQueryClient();
   const [section, setSection] = useState<string>(ALL);
 
   const brief = useQuery({
@@ -32,21 +35,6 @@ export function BriefOverview() {
     queryKey: ["documents", id, section],
     queryFn: () => docsApi.list(id, section === ALL ? undefined : section),
     enabled: Boolean(id),
-  });
-
-  const upload = useMutation({
-    mutationFn: (file: File) =>
-      docsApi.upload({
-        matterId: id,
-        // Uploading while a section filter is active files it there —
-        // the common case needs no choice at all.
-        sectionName: section === ALL ? (sections.data?.[0] ?? "Admin") : section,
-        file,
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["documents", id] });
-      qc.invalidateQueries({ queryKey: ["sections", id] });
-    },
   });
 
   async function download(doc: Document) {
@@ -69,6 +57,7 @@ export function BriefOverview() {
   }
 
   const m = brief.data;
+  const lit = m.litigation;
   const litigation = m.matter_type === "litigation";
 
   return (
@@ -88,6 +77,25 @@ export function BriefOverview() {
             <h2 className="section-label">Brief detail</h2>
           </div>
           <div className="panel__body">
+            {/* The cause title leads, because that is how a lawyer
+                identifies a case — not by its Brief No. */}
+            {lit?.petitioner && lit?.respondent && (
+              <div className="parties">
+                <div className="parties__name">{lit.petitioner}</div>
+                <div className="parties__v">
+                  <span />
+                  <span className="parties__vlabel">versus</span>
+                  <span />
+                </div>
+                <div className="parties__name">{lit.respondent}</div>
+                {lit.party_role && (
+                  <span className="chip chip--accent parties__role">
+                    Appearing for the {lit.party_role}
+                  </span>
+                )}
+              </div>
+            )}
+
             <dl className="fields">
               <div>
                 <dt>Type</dt>
@@ -108,10 +116,34 @@ export function BriefOverview() {
                 <dt>CNR</dt>
                 <dd>{m.cnr ?? <span className="muted">Not set</span>}</dd>
               </div>
+              {lit?.hc_no && (
+                <div>
+                  <dt>High Court No.</dt>
+                  <dd>{lit.hc_no}{lit.hc_year && ` / ${lit.hc_year}`}</dd>
+                </div>
+              )}
+              {lit?.stamp_no && (
+                <div>
+                  <dt>Stamp No.</dt>
+                  <dd>{lit.stamp_no}{lit.stamp_year && ` / ${lit.stamp_year}`}</dd>
+                </div>
+              )}
+              {lit?.hc_type && (
+                <div>
+                  <dt>Court type</dt>
+                  <dd>{lit.hc_type}</dd>
+                </div>
+              )}
+              {lit?.territorial_bench && (
+                <div>
+                  <dt>Bench</dt>
+                  <dd>{lit.territorial_bench}</dd>
+                </div>
+              )}
             </dl>
           </div>
           <p className="panel__foot">
-            Court fields live on the brief form — <a href="#edit">view all</a>
+            <Link to={`/briefs/${m.id}/edit`}>Edit all fields</Link>
           </p>
         </section>
 
@@ -150,7 +182,7 @@ export function BriefOverview() {
             >
               All
             </button>
-            {sections.data?.slice(0, 4).map((s) => (
+            {sections.data?.slice(0, QUICK).map((s) => (
               <button
                 key={s}
                 type="button"
@@ -160,7 +192,7 @@ export function BriefOverview() {
                 {s}
               </button>
             ))}
-            {sections.data && sections.data.length > 4 && (
+            {sections.data && sections.data.length > QUICK && (
               <>
                 <label className="visually-hidden" htmlFor="more-sections">
                   More sections
@@ -168,11 +200,11 @@ export function BriefOverview() {
                 <select
                   id="more-sections"
                   className="seg seg--select"
-                  value={sections.data.slice(0, 4).includes(section) ? "" : section}
+                  value={sections.data.slice(0, QUICK).includes(section) ? "" : section}
                   onChange={(e) => e.target.value && setSection(e.target.value)}
                 >
-                  <option value="">More ({sections.data.length - 4})…</option>
-                  {sections.data.slice(4).map((s) => (
+                  <option value="">More ({sections.data.length - QUICK})…</option>
+                  {sections.data.slice(QUICK).map((s) => (
                     <option key={s} value={s}>
                       {s}
                     </option>
@@ -182,28 +214,18 @@ export function BriefOverview() {
             )}
           </div>
 
-          <label className="btn btn--primary docs__add">
-            {upload.isPending ? "Uploading…" : "Add document"}
-            <input
-              type="file"
-              className="visually-hidden"
-              disabled={upload.isPending}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) upload.mutate(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
+          <span className="docs__add">
+            {/* The overview shows the most recent few; the full filing
+                structure, preview and version history live one click away
+                rather than crowding this page. */}
+            <Link to={`/briefs/${m.id}/documents`} className="btn btn--secondary">
+              Open all
+            </Link>
+            <Link to={`/briefs/${m.id}/upload`} className="btn btn--primary">
+              Add documents
+            </Link>
+          </span>
         </div>
-
-        {upload.isError && (
-          <p className="form-error" role="alert">
-            {upload.error instanceof ApiError
-              ? upload.error.message
-              : "Upload failed."}
-          </p>
-        )}
 
         <div className="docs__list">
           {docs.isPending && <p className="pad muted">Loading…</p>}

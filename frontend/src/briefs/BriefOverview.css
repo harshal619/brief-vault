@@ -152,8 +152,13 @@
   max-width: 190px;
 }
 
+/* Two actions sit here now: open the full view, or add files. */
 .docs__add {
   flex: 0 0 auto;
+  display: flex;
+  gap: var(--s-2);
+}
+.docs__add .btn {
   height: 32px;
   padding: 0 var(--s-3);
   font-size: var(--t-sm);
@@ -222,4 +227,42 @@
 .doc__action:hover {
   background: var(--surface);
   color: var(--accent);
+}
+
+/* The cause title, as a lawyer would identify the case. */
+.parties {
+  margin-bottom: var(--s-4);
+  padding: 13px 14px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--divider);
+  border-radius: var(--r-lg);
+}
+.parties__name {
+  font-size: var(--t-base);
+  font-weight: 600;
+  letter-spacing: -0.008em;
+  line-height: 1.35;
+}
+.parties__v {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 7px 0;
+}
+.parties__v span:first-child,
+.parties__v span:last-child {
+  flex: 1;
+  height: 1px;
+  background: var(--border-strong);
+}
+.parties__vlabel {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.parties__role {
+  margin-top: 11px;
 }

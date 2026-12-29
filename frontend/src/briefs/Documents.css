@@ -1,0 +1,333 @@
+/* The expanded documents view: section rail, list, preview. Laid out as a
+   full-height three-column grid so the list and the preview scroll
+   independently and the rail never moves — a lawyer working through a
+   section should not lose their place in it. */
+.dv {
+  display: flex;
+  flex-direction: column;
+  /* The shell's main area is auto-height, so a percentage here would
+     collapse. Pinning to the viewport minus the top bar is what lets the
+     rail, the list and the preview each scroll on their own. */
+  height: calc(100vh - var(--topbar-h));
+  min-height: 0;
+}
+
+.dv__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-4);
+  padding: var(--s-5) var(--s-6);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.dv__head h1 {
+  font-size: var(--t-lg);
+  margin: 0;
+}
+.dv__back {
+  font-size: var(--t-sm);
+  color: var(--text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dv__back:hover {
+  color: var(--accent);
+}
+.dv__add {
+  margin-left: auto;
+  align-self: center;
+}
+.dv__error {
+  margin: var(--s-3) var(--s-6) 0;
+}
+
+.dv__body {
+  display: grid;
+  grid-template-columns: 232px minmax(280px, 1fr) minmax(360px, 1.1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- section rail ---- */
+.dv__rail {
+  border-right: 1px solid var(--border);
+  background: var(--surface-sunken);
+  overflow-y: auto;
+  padding: var(--s-3) var(--s-2);
+}
+.rail__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  padding: 7px var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: var(--t-sm);
+  color: var(--text-secondary);
+}
+.rail__item:hover {
+  background: var(--divider);
+  color: var(--text);
+}
+.rail__item--on,
+.rail__item--on:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.rail__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail__count {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+/* An empty section is still shown — the filing structure is the point —
+   but its zero is dimmed so a populated one reads first. */
+.rail__count--zero {
+  opacity: 0.4;
+}
+.rail__rule {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: var(--s-2) var(--s-3);
+}
+
+/* ---- list ---- */
+.dv__list {
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  background: var(--surface);
+}
+.dv__filter {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--divider);
+}
+.dv__filter input {
+  width: 100%;
+  padding: 7px var(--s-3);
+  font: inherit;
+  font-size: var(--t-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+}
+.dv__filter input:focus {
+  outline: 2px solid var(--accent-border);
+  background: var(--surface);
+}
+
+.row {
+  display: block;
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  border-left: 3px solid transparent;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.row:hover {
+  background: var(--surface-sunken);
+}
+.row--on,
+.row--on:hover {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+.row__name {
+  display: block;
+  font-size: var(--t-base);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row__meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+.row__tag--ok {
+  color: var(--ok);
+}
+.row__tag--warn {
+  color: var(--warn);
+}
+
+/* ---- preview ---- */
+.dv__preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+.preview__empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: var(--t-sm);
+}
+.preview__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  border-bottom: 1px solid var(--border);
+}
+.preview__title {
+  flex: 1;
+  min-width: 0;
+}
+.preview__title h2 {
+  margin: 0;
+  font-size: var(--t-md);
+  overflow-wrap: anywhere;
+}
+.preview__title span {
+  font-size: var(--t-xs);
+}
+.btn--icon {
+  padding: 6px 10px;
+  line-height: 1;
+}
+.preview__menu {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 220px;
+  padding: var(--s-1);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-menu);
+}
+.menu button {
+  display: block;
+  width: 100%;
+  padding: 7px var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-size: var(--t-sm);
+  cursor: pointer;
+  color: var(--text);
+}
+.menu button:hover {
+  background: var(--surface-sunken);
+}
+.menu__danger {
+  color: var(--danger);
+}
+.menu__danger:hover {
+  background: var(--danger-soft);
+}
+.menu__note {
+  display: block;
+  padding: 7px var(--s-3);
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+.preview__warn {
+  margin: 0;
+  padding: var(--s-3) var(--s-5);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--t-xs);
+}
+
+.preview__pane {
+  flex: 1;
+  min-height: 0;
+  background: var(--surface-sunken);
+}
+.preview__pane iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+}
+.preview__nopreview {
+  display: grid;
+  place-content: center;
+  gap: var(--s-1);
+  height: 100%;
+  text-align: center;
+  font-size: var(--t-sm);
+}
+
+.preview__versions {
+  border-top: 1px solid var(--border);
+  padding: var(--s-4) var(--s-5);
+  max-height: 34%;
+  overflow-y: auto;
+}
+.ver {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--t-sm);
+}
+.ver__n {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 3ch;
+}
+.ver__meta {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: var(--t-xs);
+}
+.ver__get {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--t-xs);
+  color: var(--accent);
+  cursor: pointer;
+}
+.preview__note {
+  margin: var(--s-3) 0 0;
+  font-size: var(--t-xs);
+}
+
+/* Below this the three columns stop being readable side by side; the
+   preview drops under the list rather than squeezing both. */
+@media (max-width: 1180px) {
+  .dv__body {
+    grid-template-columns: 200px 1fr;
+  }
+  .dv__preview {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--border);
+    min-height: 420px;
+  }
+}

@@ -81,7 +81,9 @@ def build_storage_key(
 class Storage(Protocol):
     def put(self, key: str, fileobj: BinaryIO, content_type: str) -> None: ...
     def open(self, key: str) -> BinaryIO: ...
-    def presigned_url(self, key: str, *, filename: str, expires_in: int = 300) -> str: ...
+    def presigned_url(
+        self, key: str, *, filename: str, expires_in: int = 300, inline: bool = False
+    ) -> str: ...
     def delete(self, key: str) -> None: ...
 
 
@@ -100,15 +102,20 @@ class S3Storage:
     def open(self, key: str) -> BinaryIO:
         return self._client.get_object(Bucket=self._bucket, Key=key)["Body"]
 
-    def presigned_url(self, key: str, *, filename: str, expires_in: int = 300) -> str:
+    def presigned_url(
+        self, key: str, *, filename: str, expires_in: int = 300, inline: bool = False
+    ) -> str:
         # ContentDisposition carries the ORIGINAL filename, so the user
         # downloads "Writ Petition.pdf" rather than the sanitised key.
+        # `inline` is what lets the preview pane show a file in place
+        # instead of downloading it — the thing the old tool cannot do.
+        how = "inline" if inline else "attachment"
         return self._client.generate_presigned_url(
             "get_object",
             Params={
                 "Bucket": self._bucket,
                 "Key": key,
-                "ResponseContentDisposition": f'attachment; filename="{sanitise_filename(filename)}"',
+                "ResponseContentDisposition": f'{how}; filename="{sanitise_filename(filename)}"',
             },
             ExpiresIn=expires_in,
         )
@@ -145,11 +152,14 @@ class LocalStorage:
     def open(self, key: str) -> BinaryIO:
         return self._path(key).open("rb")
 
-    def presigned_url(self, key: str, *, filename: str, expires_in: int = 300) -> str:
+    def presigned_url(
+        self, key: str, *, filename: str, expires_in: int = 300, inline: bool = False
+    ) -> str:
         token = jwt.encode(
             {
                 "key": key,
                 "filename": filename,
+                "inline": inline,
                 "exp": datetime.now(UTC) + timedelta(seconds=expires_in),
             },
             settings.jwt_secret,
@@ -161,10 +171,15 @@ class LocalStorage:
         self._path(key).unlink(missing_ok=True)
 
 
-def verify_local_token(token: str) -> tuple[str, str]:
-    """Return (key, filename) from a LocalStorage URL token, or raise."""
+def verify_local_token(token: str) -> tuple[str, str, bool]:
+    """Return (key, filename, inline) from a LocalStorage URL token.
+
+    The disposition is inside the signed token rather than a query
+    parameter, so a recipient cannot flip a download into an inline render
+    by editing the URL.
+    """
     payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-    return payload["key"], payload["filename"]
+    return payload["key"], payload["filename"], bool(payload.get("inline"))
 
 
 def get_storage() -> Storage:

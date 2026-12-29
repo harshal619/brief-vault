@@ -18,6 +18,7 @@ from app.models import (
     User,
 )
 from app.services import audit, jobs
+from app.services.roles import require_admin
 from app.storage import Storage, build_storage_key
 
 
@@ -84,6 +85,33 @@ def list_documents(
     _require_matter(session, matter_id)
     stmt = select(Document).where(
         Document.matter_id == matter_id, Document.is_deleted.is_(False)
+    )
+    if section_name:
+        stmt = stmt.where(Document.section_name == section_name)
+    stmt = stmt.order_by(Document.created_at.desc()).limit(limit).offset(offset)
+    return list(session.exec(stmt).all())
+
+
+def list_with_versions(
+    session: Session,
+    user: User,
+    matter_id: UUID,
+    *,
+    section_name: str | None = None,
+    limit: int = 200,
+    offset: int = 0,
+) -> list[tuple[Document, DocumentVersion | None]]:
+    """Documents plus their current version, in one query.
+
+    The list shows version number, size and whether the text was
+    extractable; fetching that per row would be an N+1 against a table
+    that is already the largest in the database.
+    """
+    _require_matter(session, matter_id)
+    stmt = (
+        select(Document, DocumentVersion)
+        .outerjoin(DocumentVersion, Document.current_version_id == DocumentVersion.id)
+        .where(Document.matter_id == matter_id, Document.is_deleted.is_(False))
     )
     if section_name:
         stmt = stmt.where(Document.section_name == section_name)
@@ -181,7 +209,7 @@ def upload(
 
 def download_url(
     session: Session, user: User, storage: Storage, document_id: UUID,
-    *, version_number: int | None = None,
+    *, version_number: int | None = None, inline: bool = False,
 ) -> str:
     """A short-lived presigned URL, issued only after this check.
 
@@ -208,7 +236,9 @@ def download_url(
         entity_id=document.id,
         version=version.version_number,
     )
-    return storage.presigned_url(version.storage_key, filename=document.file_name)
+    return storage.presigned_url(
+        version.storage_key, filename=document.file_name, inline=inline
+    )
 
 
 def list_versions(session: Session, user: User, document_id: UUID) -> list[DocumentVersion]:
@@ -225,10 +255,15 @@ def list_versions(session: Session, user: User, document_id: UUID) -> list[Docum
 def soft_delete(session: Session, user: User, document_id: UUID) -> None:
     """Mark deleted and keep everything.
 
+    Admin only. Reads stay flat across the firm, but destroying something
+    is a write, and restricting a write is not the same as hiding a row —
+    see the access-control note in the architecture doc.
+
     Row and S3 object both stay for the ~30-day recovery window; a
     background purge job removes them afterwards. Nothing is destroyed on
     a user request.
     """
+    require_admin(user)
     document = get_document(session, user, document_id)
     document.is_deleted = True
     document.deleted_at = datetime.now(UTC)

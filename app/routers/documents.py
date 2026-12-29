@@ -28,6 +28,15 @@ class DocumentRead(BaseModel):
     current_version_id: Optional[UUID]
     created_at: Optional[datetime]
 
+    # Joined from the current version so a list of 200 rows is one query.
+    version_number: Optional[int] = None
+    size_bytes: Optional[int] = None
+    mime_type: Optional[str] = None
+    # The list shows this only when it is NOT `indexed`: saying
+    # "searchable" on nine rows in ten is noise, and the exceptional case
+    # is the one that explains why a search found nothing.
+    extraction_status: Optional[ExtractionStatus] = None
+
 
 class VersionRead(BaseModel):
     id: UUID
@@ -87,9 +96,19 @@ def list_documents(
     limit: Limit = 50,
     offset: Offset = 0,
 ):
-    return service.list_documents(
+    rows = service.list_with_versions(
         session, user, matter_id, section_name=section_name, limit=limit, offset=offset
     )
+    return [
+        DocumentRead(
+            **doc.model_dump(),
+            version_number=ver.version_number if ver else None,
+            size_bytes=ver.size_bytes if ver else None,
+            mime_type=ver.mime_type if ver else None,
+            extraction_status=ver.extraction_status if ver else None,
+        )
+        for doc, ver in rows
+    ]
 
 
 @router.get("/search", response_model=list[SearchHit])
@@ -116,13 +135,27 @@ def local_content(token: str, storage: StorageDep):
     if not isinstance(storage, LocalStorage):
         return Response(status_code=404)
     try:
-        key, filename = verify_local_token(token)
+        key, filename, inline = verify_local_token(token)
     except Exception:
         return Response(status_code=403)
+    import mimetypes
+
+    guessed, _ = mimetypes.guess_type(filename)
     return StreamingResponse(
         storage.open(key),
-        media_type="application/octet-stream",
-        headers={"content-disposition": f'attachment; filename="{filename}"'},
+        # An inline render needs the real type; a download does not, and a
+        # generic one stops a browser executing anything it is handed.
+        media_type=(guessed or "application/octet-stream") if inline else "application/octet-stream",
+        headers={
+            "content-disposition": f'{"inline" if inline else "attachment"}; filename="{filename}"',
+            # The bytes are a third party's. Without this a file served
+            # as text could be sniffed into HTML and run as a page.
+            # NOTE: this covers LocalStorage only. S3 serves a presigned
+            # GET and there is no Response* override for this header, so
+            # on S3 the protection has to come from the object's own
+            # metadata at upload time — tracked as a gap.
+            "x-content-type-options": "nosniff",
+        },
     )
 
 
@@ -144,13 +177,16 @@ def download(
     storage: StorageDep,
     version: Optional[int] = Query(default=None, ge=1),
     redirect: bool = False,
+    inline: bool = False,
 ):
     """Mint a short-lived presigned URL after the permission check.
 
     Returns the URL as JSON by default so a frontend can decide what to do
     with it; `?redirect=true` issues a 307 for direct browser use.
     """
-    url = service.download_url(session, user, storage, document_id, version_number=version)
+    url = service.download_url(
+        session, user, storage, document_id, version_number=version, inline=inline
+    )
     if redirect:
         return RedirectResponse(url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
     return DownloadResponse(url=url)

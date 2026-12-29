@@ -94,6 +94,14 @@ class MatterAlreadyImported(DomainError):
         super().__init__()
 
 
+class NotPermitted(DomainError):
+    status_code = 403
+    # Distinct from the 404 we give for another tenant's row. That hides
+    # existence; this one admits the brief is yours and says the action is
+    # not. Conflating them would mislead the user about their own data.
+    message = "Only an administrator can do that"
+
+
 class NotFound(DomainError):
     status_code = 404
     message = "Not found"

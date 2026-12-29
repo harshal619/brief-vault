@@ -17,6 +17,13 @@ const BASE = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 // today, and there is no revocation.
 const TOKEN_KEY = "lawit.token";
 
+/** A presigned URL from S3 is absolute; the local dev storage mints a
+ *  path on this same API. Both reach the caller through here so no
+ *  component has to know which backend is configured. */
+export function absoluteUrl(url: string): string {
+  return url.startsWith("http") ? url : `${BASE}${url}`;
+}
+
 export const token = {
   get: () => localStorage.getItem(TOKEN_KEY),
   set: (t: string) => localStorage.setItem(TOKEN_KEY, t),

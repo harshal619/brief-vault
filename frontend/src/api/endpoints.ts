@@ -6,6 +6,7 @@ import type {
   MatterCreate,
   MatterDetail,
   MatterUpdate,
+  Me,
   RegisterResponse,
   SearchHit,
   TokenResponse,
@@ -21,6 +22,8 @@ export const auth = {
     email: string;
     password: string;
   }) => api<RegisterResponse>("/v1/auth/register", { body }),
+
+  me: () => api<Me>("/v1/auth/me"),
 };
 
 export const matters = {
@@ -56,10 +59,16 @@ export const documents = {
   /** Mints a short-lived presigned URL after the permission check. The URL
    *  is usable until it expires, so it is fetched when the user asks for
    *  it, never eagerly for a whole list. */
-  downloadUrl: (id: string, version?: number) =>
-    api<{ url: string }>(
-      `/v1/documents/${id}/download${version ? `?version=${version}` : ""}`,
-    ),
+  downloadUrl: (id: string, opts: { version?: number; inline?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.version) q.set("version", String(opts.version));
+    // inline lets the preview pane render the file in place. The flag is
+    // signed into the URL by the backend, not readable off the query
+    // string by whoever receives the link.
+    if (opts.inline) q.set("inline", "true");
+    const s = q.toString();
+    return api<{ url: string }>(`/v1/documents/${id}/download${s ? `?${s}` : ""}`);
+  },
 
   upload: (args: {
     matterId: string;

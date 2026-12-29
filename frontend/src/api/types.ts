@@ -83,6 +83,21 @@ export interface Document {
   file_name: string;
   current_version_id: string | null;
   created_at: string | null;
+  // Denormalised from the current version so a list row can show size and
+  // searchability without a request per document.
+  version_number: number | null;
+  size_bytes: number | null;
+  mime_type: string | null;
+  extraction_status: ExtractionStatus | null;
+}
+
+export type UserRole = "admin" | "attorney" | "staff";
+
+export interface Me {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
 }
 
 export interface DocumentVersion {

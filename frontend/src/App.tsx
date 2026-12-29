@@ -5,6 +5,8 @@ import { Shell } from "./app/Shell";
 import { Home } from "./briefs/Home";
 import { BriefForm } from "./briefs/BriefForm";
 import { BriefOverview } from "./briefs/BriefOverview";
+import { Upload } from "./briefs/Upload";
+import { Documents } from "./briefs/Documents";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -31,6 +33,8 @@ function Routed() {
         <Route path="briefs/new" element={<BriefForm mode="create" />} />
         <Route path="briefs/:id/edit" element={<BriefForm mode="edit" />} />
         <Route path="briefs/:id" element={<BriefOverview />} />
+        <Route path="briefs/:id/upload" element={<Upload />} />
+        <Route path="briefs/:id/documents" element={<Documents />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

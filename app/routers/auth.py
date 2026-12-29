@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, EmailStr, Field
 
 from app.db import unscoped_session
+from app.deps import CurrentUser
 from app.services import auth as auth_service
 from app.services import onboarding
 
@@ -76,3 +77,25 @@ def login(body: LoginRequest, request: Request) -> TokenResponse:
             client_ip=request.client.host if request.client else None,
         )
     return TokenResponse(access_token=token)
+
+
+class MeResponse(BaseModel):
+    """Who is signed in. Deliberately narrow — id, name, email and role.
+
+    The role is here because the UI has to know whether to offer a delete
+    button. That is presentation only: the service layer refuses the
+    action regardless of what the interface shows, so a user who forges
+    this response gains nothing.
+    """
+
+    id: UUID
+    email: EmailStr
+    full_name: str
+    role: str
+
+
+@router.get("/me", response_model=MeResponse)
+def me(user: CurrentUser) -> MeResponse:
+    return MeResponse(
+        id=user.id, email=user.email, full_name=user.full_name, role=user.role.value
+    )

@@ -378,3 +378,53 @@ OCR · any AI feature · Langfuse · billing and invoicing · a self-service
 custom-field or section-template builder · our own eCourts scraper ·
 multi-AZ, read replicas, caching, load balancer (premature below ~50
 tenants) · per-matter access control · sharding
+- **Deleting a document requires `admin`; reading does not.** The check
+  lives in the service, so the UI can only ever decide what to draw. The
+  refusal is **403, not the 404 we give for another firm's row**: 404
+  hides existence, and here existence is not the secret — the brief is
+  theirs and the action is not. Conflating them would tell a lawyer their
+  own document had vanished.
+- **A preview is a third party's file rendered in our page.** `text/html`
+  is deliberately not previewable: a correspondence folder can hold an
+  .html attachment from anyone. Text is framed with `sandbox=""`; a PDF
+  is not, because the sandbox attribute disables the browser's own PDF
+  viewer and a blank pane is worse than no pane. The compensating control
+  is `nosniff` on the content route plus never previewing HTML.
+## 14. Frontend
+
+Added 29 Dec 2026, after the first pass diverged from the mocks: a brief
+form missing most of its fields, no edit path, and an upload screen that
+could not choose a section. The rules below are what the mocks were
+actually saying.
+
+- **The mock is the specification.** If a screen was designed, build what
+  it shows before improving on it. A field that exists in the schema and
+  in the design but not in the form is a missing feature, not a
+  simplification.
+- **Every stored field is reachable from the interface.** All thirty
+  columns of `litigation_details` are on the brief form, grouped, and the
+  form is one component in two modes — create and edit — so the two can
+  never drift apart.
+- **Create and edit use the same component.** Separate ones diverge within
+  a week.
+- **Edits are PATCH, and send only what changed.** A form that PUTs its
+  whole state will wipe a field someone else filled in.
+- **A list row shows what the lawyer needs to decide whether to open it**:
+  name, section, version, size, and whether its text is searchable. That
+  last one is not an internal detail — with OCR off it is the honest
+  statement of why a search missed the file.
+- **Say "scanned · name search only", never "failed".** A scanned PDF is
+  not an error; it is a file we could not read text from, and it is
+  perfectly usable.
+- **Show all twenty sections, empty ones included.** The filing structure
+  is what a lawyer migrating from the reference product is looking for.
+  Twenty do not fit as tabs, so they are a vertical rail.
+- **A presigned URL is minted for one document, when asked for.** Never
+  eagerly for a list: the URL is live the moment it exists.
+- **Types in `api/types.ts` mirror the response models by hand.** Change
+  both in the same commit.
+- **The design tokens are the palette.** A hex value outside
+  `styles/tokens.css` is a mistake.
+
+---
+
