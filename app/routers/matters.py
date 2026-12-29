@@ -7,10 +7,16 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field
 
+from app.routers.schemas import (
+    MatterCreate,
+    MatterDetail,
+    MatterRead,
+    MatterUpdate,
+)
 from app.services.casetracking import CaseRecord
 
 from app.deps import CaseLookupDep, CurrentUser, DbSession, ImportEnabled
-from app.models import MatterStatus, MatterType
+from app.models import MatterType
 from app.services import import_case
 from app.services import matters as service
 
@@ -18,25 +24,6 @@ router = APIRouter(prefix="/matters", tags=["matters"])
 
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0)]
-
-
-class MatterCreate(BaseModel):
-    # "Brief No." — opaque and user-supplied, so bounded rather than typed.
-    matter_number: str = Field(min_length=1, max_length=64)
-    short_title: str = Field(min_length=1, max_length=500)
-    matter_type: MatterType = MatterType.non_litigation
-    cnr: Optional[str] = Field(default=None, max_length=64)
-    opened_date: Optional[date] = None
-
-
-class MatterRead(BaseModel):
-    id: UUID
-    matter_number: str
-    short_title: str
-    matter_type: MatterType
-    status: MatterStatus
-    cnr: Optional[str]
-    opened_date: Optional[date]
 
 
 class HearingPreview(BaseModel):
@@ -130,14 +117,48 @@ def list_matters(
     return service.list_matters(session, user, limit=limit, offset=offset)
 
 
-@router.post("", response_model=MatterRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=MatterDetail, status_code=status.HTTP_201_CREATED)
 def create_matter(body: MatterCreate, session: DbSession, user: CurrentUser):
-    return service.create_matter(session, user, **body.model_dump(exclude_none=True))
+    fields = body.model_dump(exclude_none=True)
+    if body.litigation is not None:
+        # exclude_none on the nested model too: an untouched court field
+        # must stay NULL rather than being written as an empty string.
+        fields["litigation"] = body.litigation.model_dump(exclude_none=True)
+    matter = service.create_matter(session, user, **fields)
+    lit = service.get_litigation(session, matter.id)
+    # Same shape as GET and PATCH, so a caller never has to know which verb
+    # produced the object it is holding.
+    return MatterDetail(
+        **matter.model_dump(),
+        litigation=lit.model_dump(exclude={"matter_id", "tenant_id"}) if lit else None,
+    )
 
 
-@router.get("/{matter_id}", response_model=MatterRead)
+@router.get("/{matter_id}", response_model=MatterDetail)
 def get_matter(matter_id: UUID, session: DbSession, user: CurrentUser):
-    return service.get_matter(session, user, matter_id)
+    matter = service.get_matter(session, user, matter_id)
+    lit = service.get_litigation(session, matter.id)
+    return MatterDetail(
+        **matter.model_dump(),
+        litigation=lit.model_dump(exclude={"matter_id", "tenant_id"}) if lit else None,
+    )
+
+
+@router.patch("/{matter_id}", response_model=MatterDetail)
+def update_matter(
+    matter_id: UUID, body: MatterUpdate, session: DbSession, user: CurrentUser
+):
+    """Partial update. Fields not sent are left alone, so correcting one
+    Stamp No. cannot wipe the other thirty-nine."""
+    fields = body.model_dump(exclude_unset=True)
+    if "litigation" in fields and body.litigation is not None:
+        fields["litigation"] = body.litigation.model_dump(exclude_unset=True)
+    matter = service.update_matter(session, user, matter_id, **fields)
+    lit = service.get_litigation(session, matter.id)
+    return MatterDetail(
+        **matter.model_dump(),
+        litigation=lit.model_dump(exclude={"matter_id", "tenant_id"}) if lit else None,
+    )
 
 
 @router.get("/{matter_id}/sections", response_model=list[str])

@@ -1,0 +1,140 @@
+.briefform {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* Sticky, so Save is reachable without scrolling past forty fields. */
+.briefform__bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.briefform__title {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.briefform__title h1 {
+  font-size: var(--t-lg);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.briefform__title p {
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--text-muted);
+}
+
+.iconbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+.iconbtn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.briefform__body {
+  flex: 1;
+  width: 100%;
+  max-width: 940px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-5) var(--s-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.briefform__group {
+  padding: var(--s-5) 22px;
+}
+.briefform__group h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: var(--s-4);
+}
+.briefform__intro {
+  margin: -10px 0 var(--s-4);
+  font-size: var(--t-sm);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.briefform__types {
+  display: flex;
+  gap: var(--s-2);
+}
+.briefform__types .seg {
+  flex: 1;
+  height: 36px;
+}
+
+.briefform__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* Four columns is right at desktop and unreadable on a phone. */
+@media (max-width: 760px) {
+  .briefform__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .briefform__cell {
+    grid-column: span 2 !important;
+  }
+}
+
+.briefform__cell {
+  min-width: 0;
+}
+
+.briefform__check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-top: var(--s-1);
+}
+.briefform__check input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+.briefform__check label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.briefform__hint {
+  margin-top: 6px;
+  font-size: var(--t-sm);
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.req {
+  color: var(--danger);
+}
+
+.briefform__foot {
+  font-size: var(--t-sm);
+  color: var(--text-muted);
+  text-align: center;
+}

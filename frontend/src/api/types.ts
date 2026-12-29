@@ -20,13 +20,61 @@ export interface Matter {
   opened_date: string | null;
 }
 
+/** Every column of litigation_details. Mirrors LitigationFields in
+ *  app/routers/schemas.py — change both in the same commit. */
+export interface LitigationFields {
+  hc_type?: string | null;
+  hc_no?: string | null;
+  hc_year?: string | null;
+  stamp_no?: string | null;
+  stamp_year?: string | null;
+  sc_type?: string | null;
+  sc_no?: string | null;
+  diary_no?: string | null;
+  matter_year?: string | null;
+  territorial_bench?: string | null;
+  district?: string | null;
+  side?: "civil" | "criminal" | null;
+  act?: string | null;
+  party_role?: "petitioner" | "respondent" | null;
+  petitioner?: string | null;
+  respondent?: string | null;
+  respondent_count?: number | null;
+  opposing_advocates?: string | null;
+  website_status?: string | null;
+  website_status_as_on?: string | null;
+  brief_note_status?: string | null;
+  noc_status?: string | null;
+  brief_return_ack?: string | null;
+  is_scanned?: boolean | null;
+  case_link?: string | null;
+  advocate_on_record?: string | null;
+  instructing_advocate?: string | null;
+  is_counsel_matter?: boolean | null;
+  counsel_details?: string | null;
+  registered_mobile?: string | null;
+}
+
+export interface MatterDetail extends Matter {
+  closed_date: string | null;
+  related_matter_id: string | null;
+  converted_from_matter_id: string | null;
+  litigation: LitigationFields | null;
+}
+
 export interface MatterCreate {
   matter_number: string;
   short_title: string;
   matter_type?: MatterType;
+  status?: MatterStatus;
   cnr?: string | null;
   opened_date?: string | null;
+  related_matter_id?: string | null;
+  converted_from_matter_id?: string | null;
+  litigation?: LitigationFields | null;
 }
+
+export type MatterUpdate = Partial<MatterCreate>;
 
 export interface Document {
   id: string;

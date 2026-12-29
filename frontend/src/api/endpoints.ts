@@ -4,6 +4,8 @@ import type {
   DocumentVersion,
   Matter,
   MatterCreate,
+  MatterDetail,
+  MatterUpdate,
   RegisterResponse,
   SearchHit,
   TokenResponse,
@@ -25,9 +27,14 @@ export const matters = {
   list: (limit = 50, offset = 0) =>
     api<Matter[]>(`/v1/matters?limit=${limit}&offset=${offset}`),
 
-  get: (id: string) => api<Matter>(`/v1/matters/${id}`),
+  get: (id: string) => api<MatterDetail>(`/v1/matters/${id}`),
 
-  create: (body: MatterCreate) => api<Matter>("/v1/matters", { body }),
+  create: (body: MatterCreate) => api<MatterDetail>("/v1/matters", { body }),
+
+  /** PATCH, not PUT: sending one corrected field must not wipe the other
+   *  thirty-nine. Only send what changed. */
+  update: (id: string, body: MatterUpdate) =>
+    api<MatterDetail>(`/v1/matters/${id}`, { method: "PATCH", body }),
 
   /** Default sections for the type, plus any custom ones already used on
    *  this brief — the backend unions them, so a category a lawyer typed in

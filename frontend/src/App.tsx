@@ -3,7 +3,7 @@ import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { SignIn } from "./auth/SignIn";
 import { Shell } from "./app/Shell";
 import { Home } from "./briefs/Home";
-import { NewBrief } from "./briefs/NewBrief";
+import { BriefForm } from "./briefs/BriefForm";
 import { BriefOverview } from "./briefs/BriefOverview";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -28,7 +28,8 @@ function Routed() {
         }
       >
         <Route index element={<Home />} />
-        <Route path="briefs/new" element={<NewBrief />} />
+        <Route path="briefs/new" element={<BriefForm mode="create" />} />
+        <Route path="briefs/:id/edit" element={<BriefForm mode="edit" />} />
         <Route path="briefs/:id" element={<BriefOverview />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
