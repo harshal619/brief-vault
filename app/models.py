@@ -546,3 +546,56 @@ class LoginAttempt(SQLModel, table=True):
     client_ip: Optional[str] = Field(default=None, sa_column=Column(Text))
     succeeded: bool = Field(sa_column=Column(Boolean, nullable=False))
     attempted_at: Optional[datetime] = _created()
+
+
+class Invitation(SQLModel, table=True):
+    """An offer to join a firm, redeemable once.
+
+    Tenant-scoped with RLS like everything else, which raises the obvious
+    question: the person accepting is not signed in, so how is the row ever
+    read? The answer is the same ordering trick registration uses — no
+    second SECURITY DEFINER function. The invite link carries a JWT *we*
+    signed, holding the tenant id and this row's id. Verifying the
+    signature yields a trustworthy tenant id, the transaction adopts it
+    with set_config, and reading this row is then an ordinary scoped read
+    the policy approves on its own terms.
+
+    That is why there is no token column here. The token is a signed
+    claim, not a stored secret; this row holds only its *state* — expired,
+    revoked, or already used — which is what makes a leaked link
+    revocable rather than permanent.
+    """
+
+    __tablename__ = "invitations"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="invitations_tenant_id_id_key"),
+        ForeignKeyConstraint(
+            ["tenant_id", "invited_by"],
+            ["users.tenant_id", "users.id"],
+            name="fk_invitations_invited_by",
+        ),
+    )
+
+    id: UUID = _pk()
+    tenant_id: UUID = Field(
+        sa_column=Column(PGUUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    )
+    email: str = Field(sa_column=Column(CITEXT, nullable=False))
+    role: UserRole = Field(
+        default=UserRole.attorney,
+        sa_column=_enum(UserRole, "user_role", nullable=False, server_default="attorney"),
+    )
+    invited_by: UUID = Field(sa_column=Column(PGUUID(as_uuid=True), nullable=False))
+    # Belt and braces with the JWT's own exp. The token could in principle
+    # be minted with a longer life by a future bug; this column is the
+    # database's own say in how long an invitation lives.
+    expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False)
+    )
+    accepted_at: Optional[datetime] = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
+    )
+    revoked_at: Optional[datetime] = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
+    )
+    created_at: Optional[datetime] = _created()

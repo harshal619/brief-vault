@@ -93,6 +93,36 @@ export interface Document {
 
 export type UserRole = "admin" | "attorney" | "staff";
 
+export interface FirmUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string | null;
+}
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: UserRole;
+  expires_at: string;
+  created_at: string | null;
+}
+
+export interface InviteCreated {
+  invitation: Invitation;
+  /** Shown once and never stored. The link is built from it here, against
+   *  this app's own origin, so no deployment URL lives on the backend. */
+  token: string;
+}
+
+export interface InvitePreview {
+  firm_name: string;
+  email: string;
+  role: UserRole;
+}
+
 export interface Me {
   id: string;
   email: string;

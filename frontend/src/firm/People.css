@@ -1,0 +1,190 @@
+.people {
+  max-width: 760px;
+  padding: var(--s-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+.people__head h1 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-xl);
+}
+.people__head p {
+  margin: 0;
+  font-size: var(--t-sm);
+  line-height: 1.55;
+  max-width: 62ch;
+}
+.people__label {
+  display: block;
+  padding: var(--s-4) var(--s-4) var(--s-2);
+}
+
+.people__invite {
+  padding: var(--s-4);
+}
+.people__invite .section-label {
+  display: block;
+  margin-bottom: var(--s-3);
+}
+.invite__form {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+.invite__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  flex: 1 1 200px;
+}
+.invite__field label {
+  font-size: var(--t-xs);
+  color: var(--text-secondary);
+}
+.invite__field input,
+.invite__field select {
+  padding: 7px var(--s-3);
+  font: inherit;
+  font-size: var(--t-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+.invite__note {
+  margin: var(--s-3) 0 0;
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  max-width: 62ch;
+}
+
+/* The link appears once. It is given its own block, not a toast, because
+   losing it means withdrawing and inviting again. */
+.invite__link {
+  margin-top: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-md);
+}
+.invite__link p {
+  margin: 0 0 var(--s-3);
+  font-size: var(--t-xs);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.invite__linkrow {
+  display: flex;
+  gap: var(--s-2);
+}
+.invite__linkrow input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px var(--s-3);
+  font: inherit;
+  font-size: var(--t-xs);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--divider);
+}
+.person__text {
+  flex: 1;
+  min-width: 0;
+}
+.person__name {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-base);
+  color: var(--text);
+}
+.person__you {
+  font-size: var(--t-xs);
+}
+.person__meta {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+.person__action {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--t-xs);
+  color: var(--danger);
+  cursor: pointer;
+}
+.person__action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- the accept screen, which runs with no session ---- */
+.accept {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--s-6);
+  background: var(--bg);
+}
+.accept__card {
+  width: min(420px, 100%);
+  padding: var(--s-6);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+}
+.accept__card h1 {
+  margin: var(--s-4) 0 var(--s-2);
+  font-size: var(--t-lg);
+}
+.accept__intro {
+  margin: 0 0 var(--s-5);
+  font-size: var(--t-sm);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.accept__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin-bottom: var(--s-4);
+}
+.accept__field label {
+  font-size: var(--t-xs);
+  color: var(--text-secondary);
+}
+.accept__field input {
+  padding: 9px var(--s-3);
+  font: inherit;
+  font-size: var(--t-base);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+.accept__field input:disabled {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+}
+.accept__hint {
+  font-size: var(--t-xs);
+  color: var(--text-muted);
+}
+.accept__btn {
+  width: 100%;
+  justify-content: center;
+}

@@ -104,10 +104,21 @@ control. If this is not written, the flat access model is indefensible.
   Verified: under FORCE, a `SECURITY DEFINER` function owned by a
   non-superuser reads zero rows, so `auth_lookup_user()` would return
   nothing and login would be impossible. Do not "tidy up" that exception.
+- **Every migration that creates a table GRANTs on it.** The deployment
+  grant is `GRANT ... ON ALL TABLES`, which covers only what existed when
+  it ran. A table added later is invisible to `lawit_app`, and the
+  failure is a permission error in production that a dev cluster running
+  as superuser never shows. Guard the grant with a `pg_roles` check so it
+  is a no-op where the role does not exist.
 - **Alembic autogenerate cannot see** RLS policies, FORCE, functions,
   extensions, or expression/partial indexes — and will emit `DROP` for
   things it does not understand. Hand-write the security layer and read
   every generated migration before applying it.
+- **Migrations are the only way a database gets built.** If a step lives
+  in the README instead, a fresh environment — a test run, CI, a new
+  machine — cannot be created from the code. `CREATE EXTENSION` was a
+  README step until 29 Dec 2026 and that is exactly how it was found:
+  the test database could not be built.
 - **`updated_at` needs a trigger**, not just a default. ORM-level `onupdate`
   misses the job worker and any raw SQL.
 - **Soft delete only.** Set `is_deleted`/`deleted_at`, keep the row and the
@@ -178,10 +189,33 @@ control. If this is not written, the flat access model is indefensible.
 - **Anything touching RLS is tested against real Postgres.** Never SQLite,
   never a mocked session. RLS does not exist outside Postgres, so a mock
   makes every isolation test pass vacuously.
+- **The suite owns its database and builds it itself.** `<dev>_test`,
+  created, migrated and granted on first run; `pytest` on a clean
+  checkout needs nothing but a running Postgres. It refuses any database
+  whose name does not end in `_test`, because it truncates every table —
+  pointed at the development database it destroys whatever you were
+  working on, which is what used to happen.
+- **A broken test database is rebuilt, not reported.** It is disposable
+  by definition. Asking a developer to repair one by hand before they can
+  run the suite is a worse failure than losing it.
+- **Every table is cleared before every test, and the list is discovered,
+  never written down.** A hand-maintained list stops covering a table the
+  day someone adds one, and the symptom — tests that pass alone and fail
+  together, or pass for the wrong reason — is expensive to trace. The
+  foreign keys are read from the catalogue and topologically sorted, so
+  the delete order is not maintained by hand either.
+- **DELETE, not TRUNCATE.** TRUNCATE takes an ACCESS EXCLUSIVE lock and
+  rewrites files per table; measured across this suite it was twice as
+  slow, because these tables hold a handful of rows each.
 - **Tests exercise the app as `lawit_app`, over real HTTP.** Seeding may use
   the owner connection; assertions must not.
 - **Every new tenant-scoped table gets an isolation test**: tenant A cannot
   read, write, or foreign-key to tenant B's row.
+- **A table-level isolation assertion must use the APP connection.** The
+  owner connection is a superuser on a local cluster, and a superuser
+  bypasses RLS entirely — the assertion would pass with no policy
+  present. Assert the negative *and* the positive, so an empty result
+  cannot be an empty table.
 - **Test the failure, not just the success.** The valuable assertions here
   are the 404s, the rejected writes and the refused foreign keys.
 
@@ -191,6 +225,21 @@ control. If this is not written, the flat access model is indefensible.
 
 Open items, tracked so they are not rediscovered. Close one → delete it and
 note the rule above.
+
+Closed 2026-12-29:
+
+- Gap 39 (a firm could only ever have one user). Invitations exist:
+  `POST /v1/invitations` (admin), a link the admin sends by hand, and an
+  unauthenticated accept path. The role gate on deleting a document is
+  now exercised by a real non-admin rather than only by a test.
+
+- Gap 32 (no role enforcement). `DELETE /v1/documents/{id}` now requires
+  `admin`, checked in `app/services/documents.soft_delete` and covered by
+  `tests/test_document_roles.py`. It is the only destructive endpoint.
+  The refusal is 403, not 404 — see the rule in §13.
+- Gap 29 (frontend not started) for documents: the expanded view, the
+  full brief form, the upload screen and search all exist. eCourts sync
+  remains not started.
 
 Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 `tests/test_hardening.py` — 40 tests passing:
@@ -216,7 +265,10 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 | 35 | `matters.short_title` NOT NULL and `documents.section_name` NOT NULL still block a fully fields-free workflow. Derive the title from the cause title on import; default the section to something like "Documents" | Medium | Open |
 | 36 | **No aggregator signed.** Pricing researched (see architecture doc) and eCourtsIndia is the recommendation, but nothing is contracted. The import routes are gated off, so this blocks a feature rather than breaking one. `AggregatorLookup`'s endpoint path, auth scheme and response mapping are all guesses against a real API nobody has read | Medium | Open |
 | 38 | **One question moves API cost by 10×**, unanswered: does `Case Refresh` return case data, or only trigger a re-scrape needing a `Case Detail`? ₹200 of free signup credits settle it. Do this before any sales conversation | Medium | Open |
-| 32 | **No role enforcement anywhere.** `user_role` exists in the schema and nothing checks it — `DELETE /v1/documents/{id}` is open to any authenticated user. The UI design gates document delete to admins, so the API currently promises less than the interface implies | High | Open |
+| 42 | **No way to change a role or disable a user from the app.** The CLI can disable; nothing can promote an attorney to admin or demote one. A firm whose only admin leaves is stuck | Medium | Open |
+| 43 | **Invitations are not emailed.** The admin copies a link and sends it themselves. Fine for a handful of colleagues, and the thing to fix alongside gap 30 (no email verification) when email exists at all | Low | Accepted for v1 |
+| 40 | `X-Content-Type-Options: nosniff` is set on the LocalStorage content route only. An S3 presigned GET has no `Response*` override for it, so on S3 it must be written as object metadata at upload time | Medium | Open |
+| 41 | PDF preview is **unverified**. The headless browser used for checks paints no PDF at all, sandboxed or not, so the preview pane was confirmed working for text and not for PDFs. Open one in a real browser before launch | Medium | Open |
 | 13 | `custom_fields` never validated against `field_definitions` | Medium | Open |
 | 14 | No token revocation or logout; 12-hour JWT | Medium | Open |
 | 15 | No CI pipeline; `ruff` is configured in pyproject.toml but has never been run | Medium | Open |
@@ -232,7 +284,7 @@ Closed 2026-12-03 (gaps 1–6, 7–10 folded in), covered by
 | 25 | `X-Forwarded-For` is not handled, so `client_ip` on `login_attempts` records the load balancer once one exists | Medium | Open |
 | 26 | Account lockout is itself a DoS vector — an attacker who knows a lawyer's email can lock them out. Raising the threshold to 50 reduces accidental lockouts but does NOT fix this; CAPTCHA-after-N is the real answer | Medium | Open |
 | 27 | No deployment artifact: no systemd units for app and worker, no deploy script, no CI pipeline. Decided against containers for v1 (see architecture doc), so this is the path that has to exist instead | High | Open |
-| 29 | eCourts sync, frontend not built | — | Not started |
+| 29 | eCourts sync not started. The frontend now covers briefs, documents, upload and search — see §14 | — | Partly |
 
 Settled, do not re-litigate (reasoning in architecture-decisions.md):
 
@@ -262,6 +314,46 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
 - **Signup errors must not reveal where an address is registered.** Email
   is unique portal-wide, so "taken" can mean "taken at another firm";
   distinguishing the two would leak which firms use the product.
+
+## 15. Invitations and roles
+
+- **Accepting an invitation adds no SECURITY DEFINER function.** The
+  invitee has no session, so there is no tenant context to read the
+  `invitations` row with. The link carries a JWT **we** signed holding the
+  tenant id and the row id; verifying our own signature yields a tenant
+  id the transaction may adopt with `set_config`, after which the read is
+  ordinary and the policy approves it on its own terms. Same ordering
+  trick as registration. There is still exactly one definer function.
+- **This is not a loophole in "tenant_id always comes from the signed
+  token".** It comes from a token we signed. A tenant id taken from a
+  request body or a query string is still forbidden.
+- **Every token carries a `typ` claim and every reader checks it.**
+  Access tokens and invitation tokens are signed with the same key. An
+  invitation link travels by email or WhatsApp and is far more exposed
+  than a session token — without the check, holding one would be holding
+  a session. Tested in both directions.
+- **The token is never stored.** It is shown to the admin once. A token
+  we could re-display is a token sitting in the database waiting to be
+  read; losing it means revoking and re-inviting, which is the cheaper
+  failure.
+- **The row holds state, not a secret** — expired, revoked, accepted.
+  That state is what makes a leaked link revocable rather than permanent,
+  and `SELECT ... FOR UPDATE` on accept is what stops two people
+  redeeming one link into a unique-violation 500.
+- **The invitee chooses their own password.** An admin who sets it knows
+  it. The email is fixed by the invitation and not editable on the accept
+  form, or the address invited is not the address that joins.
+- **Default the role to `attorney`, never `admin`.** Handing over
+  administration should be a deliberate choice, not what happens when a
+  field is omitted.
+- **A refused invitation says why** — used, withdrawn, expired. Unlike
+  another firm's brief, there is nothing to hide: only the holder of the
+  link reaches that message, and it is the difference between asking for
+  a new one and giving up.
+- **Listing colleagues is not role-gated.** Reads are flat inside a firm
+  by design. Inviting, revoking and deleting documents are.
+
+---
 
 ## 11. Platform administration
 
@@ -363,21 +455,6 @@ Settled, do not re-litigate (reasoning in architecture-decisions.md):
 - **Delete is always soft.** The row and the object both survive the
   ~30-day window. `purge_deleted` is the only code that destroys bytes,
   and it never runs on a user request.
-- **The worker connects as the owner, not `lawit_app`.** It legitimately
-  works across tenants, setting `SET LOCAL` per job from the job's own
-  `tenant_id`. This is why `jobs` has no RLS.
-
----
-
-## 9. Deferred by decision, not oversight
-
-Do not build these without asking. They were deliberate scope cuts — see
-the reasoning in architecture-decisions.md.
-
-OCR · any AI feature · Langfuse · billing and invoicing · a self-service
-custom-field or section-template builder · our own eCourts scraper ·
-multi-AZ, read replicas, caching, load balancer (premature below ~50
-tenants) · per-matter access control · sharding
 - **Deleting a document requires `admin`; reading does not.** The check
   lives in the service, so the UI can only ever decide what to draw. The
   refusal is **403, not the 404 we give for another firm's row**: 404
@@ -390,6 +467,12 @@ tenants) · per-matter access control · sharding
   is not, because the sandbox attribute disables the browser's own PDF
   viewer and a blank pane is worse than no pane. The compensating control
   is `nosniff` on the content route plus never previewing HTML.
+- **The worker connects as the owner, not `lawit_app`.** It legitimately
+  works across tenants, setting `SET LOCAL` per job from the job's own
+  `tenant_id`. This is why `jobs` has no RLS.
+
+---
+
 ## 14. Frontend
 
 Added 29 Dec 2026, after the first pass diverged from the mocks: a brief
@@ -428,3 +511,12 @@ actually saying.
 
 ---
 
+## 9. Deferred by decision, not oversight
+
+Do not build these without asking. They were deliberate scope cuts — see
+the reasoning in architecture-decisions.md.
+
+OCR · any AI feature · Langfuse · billing and invoicing · a self-service
+custom-field or section-template builder · our own eCourts scraper ·
+multi-AZ, read replicas, caching, load balancer (premature below ~50
+tenants) · per-matter access control · sharding

@@ -48,6 +48,20 @@ All three files live at the repo root so the references above resolve.
   any row before tenant context exists is the `auth_lookup_user()`
   SECURITY DEFINER function. Do not widen what it returns, and do not add a
   second SECURITY DEFINER function without asking.
+- There are exactly TWO paths that run before tenant context exists, and
+  neither adds a bypass. Registration inserts the tenant first (no RLS on
+  `tenants`) and then adopts it. Accepting an invitation verifies a JWT
+  **we signed** that carries the tenant id, then adopts that. Both are the
+  ordering trick, not a new door — prefer it over a second SECURITY
+  DEFINER function, always.
+- Every token we sign carries a `typ` claim and every reader checks it.
+  Access tokens and invitation tokens share a key; an invitation link
+  travels by email and is far more exposed, so without the check holding
+  one would be holding a session.
+- A firm's second and later users arrive by invitation only, defaulting to
+  `attorney`. The invitee sets their own password; the token is shown once
+  and never stored. Inviting, revoking and deleting a document require
+  `admin` — listing colleagues does not, because reads are flat in a firm.
 - Documents are versioned, never overwritten: a re-upload creates a new
   `document_versions` row. Never UPDATE an existing version's storage_key.
 - Raw file bytes live in S3 only. Postgres holds metadata and extracted
@@ -92,6 +106,10 @@ All three files live at the repo root so the references above resolve.
   `auth_lookup_user` function, or extensions. Hand-write those in migration
   bodies, and read every generated migration for what it silently omitted or
   tried to drop.
+- Every migration that creates a table must also GRANT on it. The
+  deployment grant is `ON ALL TABLES`, which covers only what existed when
+  it ran — a later table is invisible to `lawit_app`, and that failure
+  appears only in production.
 - OCR is disabled for v1. Only native text extraction (born-digital
   DOCX/PDF) feeds search via `document_versions.search_vector`. A PDF with
   no real text layer gets `extraction_status = 'not_searchable_scanned'` —

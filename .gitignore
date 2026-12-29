@@ -29,3 +29,12 @@ Thumbs.db
 
 # Frontend build output
 frontend/dist/
+
+# LocalStorage's file bytes in development. Raw uploads never belong in
+# git; in production these live in S3 and nowhere else.
+.storage/
+
+# Local dev seed script and its sample files. Any pytest run truncates the
+# dev database, so `sh .scratch-verify/seed.sh` puts a firm, a brief and a
+# few documents back. Not part of the product.
+.scratch-verify/

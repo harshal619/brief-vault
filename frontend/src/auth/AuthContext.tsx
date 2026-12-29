@@ -12,6 +12,10 @@ interface AuthValue {
     email: string;
     password: string;
   }) => Promise<void>;
+  /** Mark the session authenticated from a token already in storage.
+   *  Used by the invitation accept screen, which gets its token from a
+   *  path that is neither sign-in nor registration. */
+  adopt: () => void;
   signOut: () => void;
 }
 
@@ -42,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const adopt = useCallback(() => setAuthed(Boolean(token.get())), []);
+
   const signOut = useCallback(() => {
     // Local only. There is no revocation endpoint, so a token that has
     // already leaked stays valid until it expires.
@@ -50,8 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ isAuthenticated: authed, signIn, register, signOut }),
-    [authed, signIn, register, signOut],
+    () => ({ isAuthenticated: authed, signIn, register, adopt, signOut }),
+    [authed, signIn, register, adopt, signOut],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

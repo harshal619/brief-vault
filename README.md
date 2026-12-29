@@ -39,9 +39,8 @@ with Postgres; none needs compiling.
 psql -h 127.0.0.1 -p 5433 -U postgres -c "CREATE DATABASE lawit"
 ```
 
-```bash
-psql -h 127.0.0.1 -p 5433 -U postgres -d lawit -c "CREATE EXTENSION pgcrypto; CREATE EXTENSION citext; CREATE EXTENSION pg_trgm"
-```
+The extensions (`pgcrypto`, `citext`, `pg_trgm`) are created by the first
+migration, so there is nothing to run by hand here.
 
 **4 · Backend dependencies.**
 
@@ -110,7 +109,25 @@ curl -s -X POST http://127.0.0.1:8000/v1/auth/register -H "Content-Type: applica
 Passwords need 10 characters and at most 72 **bytes** — that is bcrypt's
 ceiling, and Devanagari hits it at 24 characters.
 
+Registration creates an **admin**. Everyone else joins by invitation:
+**People** in the sidebar, create one, and send the link yourself — we do
+not send email yet. The link works once and lasts seven days, the invitee
+picks their own password, and the default role is advocate, not admin.
+
+Your account survives a test run — the suite has its own database.
+
 ### Tests
+
+**They do not touch your development database.** The suite builds and uses
+`lawit_test`, creating it, migrating it and granting on it on first run —
+so `pytest` works on a clean checkout with nothing but a running Postgres.
+It truncates every table between cases, which is why it needs a database
+of its own. Point it somewhere else with `TEST_DATABASE_URL`; it refuses
+any database whose name does not end in `_test`.
+
+A test database is disposable, so if migrations cannot be applied to it,
+it is dropped and rebuilt rather than reported — you should never have to
+repair a database by hand before running the suite.
 
 They run against the real Postgres above, never a mock, because RLS does
 not exist outside Postgres and a mocked session makes every isolation test
@@ -207,8 +224,13 @@ the admin CLI, a migration, a one-off script — must scope with an explicit
 ## Not built yet
 
 The eCourts aggregator sync (built but [gated off](implementation-rules.md)
-until a vendor is signed), document search and the expanded preview in the
-UI, the full 38-field brief form, and any deployment artifact.
+until a vendor is signed), email of any kind — including invitations, which
+are copied links — changing a user's role after the fact, and any
+deployment artifact.
+
+PDF preview is built but **unverified**: the headless browser used for
+checks paints no PDF at all, so open one in a real browser before
+trusting it.
 
 OCR, AI, billing, and a self-service field builder are deliberate scope
 cuts — see the deferred list in CLAUDE.md before building any of them.

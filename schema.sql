@@ -30,6 +30,12 @@
 --
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO lawit_app;
 --   REVOKE UPDATE, DELETE ON audit_log FROM lawit_app;
+--
+-- ON ALL TABLES covers only the tables that exist when it runs. A table
+-- added by a later migration is invisible to lawit_app until it is
+-- granted — and the failure is a permission error in production that a
+-- dev cluster running as superuser would never show. Every migration
+-- that creates a table therefore grants on it explicitly.
 -- -----------------------------------------------------------------
 
 -- -----------------------------------------------------------------
@@ -106,6 +112,49 @@ AS $$
      WHERE u.email = p_email
        AND u.is_active;
 $$;
+
+-- -----------------------------------------------------------------
+-- 3b. INVITATIONS
+-- How a firm gets a second person. Registration creates one admin; every
+-- other user arrives through here.
+--
+-- NOTE WHAT IS NOT IN THIS TABLE: the invitation token. It is a JWT the
+-- application signs, carrying the tenant id and this row's id. The person
+-- accepting has no session, so there is no tenant context to read this
+-- row with — and rather than add a second SECURITY DEFINER function,
+-- verifying our own signature yields a tenant id the request may adopt,
+-- after which the read is an ordinary scoped one. Same ordering trick as
+-- registration (section 3), no new bypass.
+--
+-- The row therefore holds only the invitation's STATE. That is what makes
+-- a link that has leaked revocable instead of permanent.
+--
+-- Both token types are signed with the same key, so each carries a `typ`
+-- claim and every reader checks it. Without that, an invitation link —
+-- which travels by email and is far more exposed than a session — would
+-- be accepted as a bearer token.
+-- -----------------------------------------------------------------
+CREATE TABLE invitations (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id   UUID NOT NULL REFERENCES tenants(id),
+    email       CITEXT NOT NULL,
+    role        user_role NOT NULL DEFAULT 'attorney',
+    invited_by  UUID NOT NULL,
+    -- Belt and braces with the token's own exp: the database keeps its
+    -- own say in how long an invitation lives.
+    expires_at  TIMESTAMPTZ NOT NULL,
+    accepted_at TIMESTAMPTZ,
+    revoked_at  TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (tenant_id, id),
+    FOREIGN KEY (tenant_id, invited_by) REFERENCES users (tenant_id, id)
+);
+-- One LIVE invitation per address per firm. Partial, because an accepted
+-- or revoked one must not block a fresh invitation to the same colleague.
+CREATE UNIQUE INDEX uq_invitations_pending
+    ON invitations (tenant_id, email)
+ WHERE accepted_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX idx_invitations_tenant ON invitations (tenant_id);
 
 -- -----------------------------------------------------------------
 -- 4. MATTERS
@@ -462,6 +511,11 @@ CREATE POLICY tenant_isolation_field_definitions ON field_definitions
 ALTER TABLE litigation_details ENABLE ROW LEVEL SECURITY;
 ALTER TABLE litigation_details FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation_litigation_details ON litigation_details
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
+
+ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation_invitations ON invitations
     USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
 
 ALTER TABLE matter_advocates ENABLE ROW LEVEL SECURITY;

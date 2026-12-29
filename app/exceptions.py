@@ -129,3 +129,19 @@ class DuplicateMatterNumber(DomainError):
 class RequestTooLarge(DomainError):
     status_code = 413
     message = "Request body too large"
+
+
+class InvitationNotUsable(DomainError):
+    status_code = 410  # Gone: it existed, or looked like it did, and is over.
+
+    # Unlike a 404 on another firm's brief, saying why is right here. The
+    # only person who can reach this holds the link, so "already used" and
+    # "expired" tell them nothing they could not infer — and telling them
+    # is the difference between asking for a new invitation and giving up.
+    def __init__(self, reason: str = "This invitation is no longer valid"):
+        super().__init__(reason)
+
+
+class AlreadyInFirm(DomainError):
+    status_code = 409
+    message = "That address is already on this firm"

@@ -6,6 +6,10 @@ import type {
   MatterCreate,
   MatterDetail,
   MatterUpdate,
+  FirmUser,
+  Invitation,
+  InviteCreated,
+  InvitePreview,
   Me,
   RegisterResponse,
   SearchHit,
@@ -101,4 +105,26 @@ export const documents = {
     if (matterId) p.set("matter_id", matterId);
     return api<SearchHit[]>(`/v1/documents/search?${p}`);
   },
+};
+
+export const people = {
+  /** Colleagues. Not admin-only: reads are flat inside a firm. */
+  list: () => api<FirmUser[]>("/v1/users"),
+};
+
+export const invitations = {
+  list: () => api<Invitation[]>("/v1/invitations"),
+
+  create: (email: string, role: FirmUser["role"]) =>
+    api<InviteCreated>("/v1/invitations", { body: { email, role } }),
+
+  revoke: (id: string) => api<void>(`/v1/invitations/${id}`, { method: "DELETE" }),
+
+  /** Both of these run with no session — the invitee has no account yet.
+   *  The tenant comes from the signature on the token, not from us. */
+  preview: (token: string) =>
+    api<InvitePreview>(`/v1/invitations/accept?token=${encodeURIComponent(token)}`),
+
+  accept: (body: { token: string; full_name: string; password: string }) =>
+    api<{ access_token: string }>("/v1/invitations/accept", { body }),
 };

@@ -10,7 +10,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.db import engine
 from app.exceptions import DomainError, RequestTooLarge
-from app.routers import auth, documents, matters
+from app.routers import auth, documents, invitations, matters, users
 
 logger = logging.getLogger("lawit")
 settings = get_settings()
@@ -42,6 +42,8 @@ API_PREFIX = "/v1"
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(matters.router, prefix=API_PREFIX)
 app.include_router(documents.router, prefix=API_PREFIX)
+app.include_router(invitations.router, prefix=API_PREFIX)
+app.include_router(users.router, prefix=API_PREFIX)
 
 # Browsers block cross-origin XHR unless the server opts in, so without
 # this the React app fails on its first request. Origins are explicit:
